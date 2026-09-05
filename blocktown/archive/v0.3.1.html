@@ -1495,14 +1495,14 @@
                         if (S.forceZoneArrival(id)) return
                     }
                 }
-                if (S.navTouchT > 1.0 && M.cur && M.cur.verb === 'scene') {
+                if (S.navTouchT > 2.2 && M.cur && M.cur.verb === 'scene') {
                     const hardOnThisTarget = S.hasLiveRule('npc_dead', id) || S.hasLiveRule('in_vehicle', id) || S.hasLiveRule('pickup_taken', id) || S.hasLiveRule('vehicle_destroyed', id) || S.hasLiveRule('timer', id);
                     if (!hardOnThisTarget && (key.startsWith('zone:') || key.startsWith('prop:') || key.startsWith('landmark:') || key.startsWith('lm:') || key.startsWith('block:'))) {
                         UIK.feed('Objective reached — the story continues.', 'SYSTEM');
                         M.finish(true); return
                     }
                 }
-                if (S.navTouchT > 2.6 && M.cur && M.cur.verb === 'scene' && !S.hasPendingHardRule()) {
+                if (S.navTouchT > 3.8 && M.cur && M.cur.verb === 'scene' && !S.hasPendingHardRule()) {
                     UIK.feed('Objective reached — the story continues.', 'SYSTEM');
                     M.finish(true);
                 }
@@ -1861,76 +1861,135 @@
             },
             // ---- compose one scripted scene, procedurally filled ----
             compose(step) {
-                const rew = 120 + chapterN * 25 + (Math.random() * 130 | 0);
-                const templates = step === 1 ? ['hook'] : step >= 5 ? ['finale', 'finale', 'hunt'] : ['escort', 'bomb', 'choice', 'stakeout', 'heist', 'deadline', 'hunt'];
-                let kind = this.R(templates);
-                if (kind === this.lastKind && templates.length > 1) kind = this.R(templates.filter(k => k !== this.lastKind));
+                const rew = 130 + chapterN * 28 + (Math.random() * 140 | 0);
+                const R = this.R.bind(this), P = this.pos.bind(this), id = () => 'e' + (this.uid++);
+                const templates = step === 1 ? ['hook'] : step >= 5 ? ['finale'] : ['escort', 'bomb', 'choice', 'stakeout', 'heist', 'deadline', 'protect'];
+                let kind = R(templates);
+                if (kind === this.lastKind && templates.length > 1) kind = R(templates.filter(k => k !== this.lastKind));
                 this.lastKind = kind;
-                const id = () => 'e' + (this.uid++);
-                const P = this.pos.bind(this);
+                const antag = this.cast[1] || this.person(); // recurring antagonist for continuity
 
                 if (kind === 'hook') {
-                    const who = this.person(), z = id(), betray = this.chance(.55), a = P(360, 620);
-                    const spawn = [{ type: 'zone', id: z, dx: a.dx, dy: a.dy, r: 80, label: 'MEET', color: 'purple' }, { type: 'npc', id: 'ct', name: who, dx: a.dx + 12, dy: a.dy, color: 'purple', role: 'friendly', behavior: { kind: 'guard' } }];
-                    const rules = [];
+                    const who = this.person(), z = id(), betray = this.chance(.5), a = P(360, 560);
+                    const spawn = [
+                        { type: 'zone', id: z, dx: a.dx, dy: a.dy, r: 82, label: 'MEET', color: 'purple' },
+                        { type: 'npc', id: 'ct', name: who, dx: a.dx + 14, dy: a.dy, color: 'purple', role: 'friendly', behavior: { kind: 'guard' } }
+                    ];
+                    const rules = [{ when: 'start', do: [{ act: 'phone', from: who, text: 'This is ' + who + '. The purple ring, now. Come alone.' }, { act: 'objective', text: 'Meet ' + who, nav: 'zone:' + z }] }];
                     if (betray) {
-                        const e = id(), o = P(700, 1000);
-                        rules.push({ when: 'enter_zone:' + z, do: [{ act: 'say', id: 'ct', text: 'You came alone? Bold.' }, { act: 'behavior', id: 'ct', kind: 'chase_player', role: 'hostile', speed: 120 }, { act: 'spawn', type: 'zone', id: e, dx: o.dx, dy: o.dy, r: 95, label: 'LOSE THEM', color: 'blue' }, { act: 'objective', text: 'A setup — drop ' + who + ' or vanish', nav: 'zone:' + e }] });
-                        rules.push({ when: 'npc_dead:ct', do: [{ act: 'reward', amount: rew }, { act: 'banner', text: who + ' won\u2019t be missed. The city noticed.' }, { act: 'complete' }] });
-                        rules.push({ when: 'enter_zone:' + e, do: [{ act: 'banner', text: 'You ran. ' + who + ' remembers faces.' }, { act: 'reward', amount: (rew / 2) | 0 }, { act: 'complete' }] });
+                        rules.push({ when: 'enter_zone:' + z, once: true, do: [{ act: 'say', id: 'ct', text: 'You actually showed. Shame.' }, { act: 'behavior', id: 'ct', kind: 'chase_player', role: 'hostile', speed: 122 }, { act: 'banner', text: 'A setup \u2014 ' + who + ' pulled steel.' }, { act: 'give', kind: 'ammo', amount: 6 }, { act: 'objective', text: 'Put ' + who + ' down', nav: 'npc:ct' }] });
+                        rules.push({ when: 'npc_dead:ct', do: [{ act: 'banner', text: who + ' set you up once. Never again.' }, { act: 'reward', amount: rew }, { act: 'complete' }] });
                     } else {
-                        const g = id(), o = P(650, 950);
-                        rules.push({ when: 'enter_zone:' + z, do: [{ act: 'say', id: 'ct', text: 'Good. Take this and go — quietly.' }, { act: 'give', kind: 'cash', amount: 60 }, { act: 'spawn', type: 'zone', id: g, dx: o.dx, dy: o.dy, r: 85, label: 'DROP', color: 'green' }, { act: 'objective', text: 'Make the drop for ' + who, nav: 'zone:' + g }] });
-                        rules.push({ when: 'enter_zone:' + g, do: [{ act: 'reward', amount: rew }, { act: 'banner', text: 'Clean work. ' + who + ' owes you now.' }, { act: 'complete' }] });
+                        const g = id(), o = P(720, 1020);
+                        rules.push({ when: 'enter_zone:' + z, once: true, do: [{ act: 'say', id: 'ct', text: 'Run this to the green drop. Do not open it.' }, { act: 'give', kind: 'cash', amount: 50 }, { act: 'spawn', type: 'zone', id: g, dx: o.dx, dy: o.dy, r: 86, label: 'DROP', color: 'green' }, { act: 'objective', text: 'Make ' + who + '\u2019s drop', nav: 'zone:' + g }] });
+                        rules.push({ when: 'enter_zone:' + g, do: [{ act: 'say', id: 'ct', text: 'Good hands. We will work again.' }, { act: 'banner', text: 'Delivered clean. ' + who + ' owes you now.' }, { act: 'reward', amount: rew }, { act: 'complete' }] });
                     }
-                    return { banner: 'someone is asking for you by name', mission: { title: 'The ' + who.split(' ').pop() + ' Meeting', briefing: who + ' put out word they want to see you. Bring nothing.', verb: 'scene', reward: rew, heatStart: 1 }, scene: { objective: 'Meet ' + who, nav: 'zone:' + z, spawn, rules }, outcomeHint: betray ? 'betrayal' : 'alliance' };
+                    return { banner: 'someone is asking for you by name', mission: { title: 'The ' + who.split(' ').pop() + ' Meeting', briefing: who + ' wants a word. Hear them out \u2014 or do not.', verb: 'scene', reward: rew, heatStart: 1 }, scene: { objective: 'Wait for the call', nav: 'zone:' + z, spawn, rules }, outcomeHint: betray ? 'betrayal' : 'alliance' };
                 }
                 if (kind === 'escort') {
-                    const who = this.person(), safe = id(), v = P(120, 260), s = P(800, 1150);
-                    const spawn = [{ type: 'npc', id: 'esc', name: who, dx: v.dx, dy: v.dy, color: 'green', role: 'friendly', speed: 90, behavior: { kind: 'follow_player' } }, { type: 'zone', id: safe, dx: s.dx, dy: s.dy, r: 100, label: 'SAFE HOUSE', color: 'green' }];
-                    const amb = P(400, 650);
-                    const rules = [{ when: 'start', do: [{ act: 'objective', text: 'Walk ' + who + ' to the safe house', nav: 'zone:' + safe }] }, { when: 'zone_stay:' + safe + ':1', do: [{ act: 'reward', amount: rew }, { act: 'banner', text: who + ' is safe. For now.' }, { act: 'complete' }] }, { when: 'hearts_below:2', once: true, do: [{ act: 'spawn', type: 'npc', id: 'amb', name: this.crew(), dx: amb.dx, dy: amb.dy, color: 'red', role: 'hostile', speed: 110, behavior: { kind: 'chase_player' } }, { act: 'say', id: 'esc', text: 'They found us — go, go!' }] }];
-                    return { banner: 'a body worth protecting walks into your night', mission: { title: 'Warm Body', briefing: who + ' needs to reach the safe house alive. Shield them.', verb: 'scene', reward: rew, heatStart: 2 }, scene: { objective: 'Escort ' + who, nav: 'zone:' + safe, spawn, rules }, outcomeHint: 'protected' };
+                    const who = this.person(), safe = id(), mid = id(), v = P(120, 240), s = P(820, 1150), m = P(430, 600), amb = P(360, 520);
+                    const spawn = [
+                        { type: 'npc', id: 'esc', name: who, dx: v.dx, dy: v.dy, color: 'green', role: 'friendly', speed: 92, behavior: { kind: 'follow_player' } },
+                        { type: 'zone', id: mid, dx: m.dx, dy: m.dy, r: 70, label: 'CHECKPOINT', color: 'orange' },
+                        { type: 'zone', id: safe, dx: s.dx, dy: s.dy, r: 100, label: 'SAFE HOUSE', color: 'green' }
+                    ];
+                    const rules = [
+                        { when: 'start', do: [{ act: 'say', id: 'esc', text: 'Stay close. People want me gone tonight.' }, { act: 'objective', text: 'Walk ' + who + ' to the checkpoint', nav: 'zone:' + mid }] },
+                        { when: 'enter_zone:' + mid, once: true, do: [{ act: 'say', id: 'esc', text: 'That is them \u2014 move!' }, { act: 'spawn', type: 'npc', id: 'amb', name: this.crew(), dx: amb.dx, dy: amb.dy, color: 'red', role: 'hostile', speed: 112, behavior: { kind: 'chase_player' } }, { act: 'banner', text: 'Ambush \u2014 get ' + who + ' to the safe house.' }, { act: 'objective', text: 'Get ' + who + ' to the safe house', nav: 'zone:' + safe }] },
+                        { when: 'zone_stay:' + safe + ':1', do: [{ act: 'say', id: 'esc', text: 'I owe you. Truly.' }, { act: 'banner', text: who + ' is safe. Word of this will travel.' }, { act: 'reward', amount: rew }, { act: 'complete' }] },
+                        { when: 'npc_dead:esc', do: [{ act: 'fail', reason: who + ' did not make it' }] }
+                    ];
+                    return { banner: 'a body worth protecting walks into your night', mission: { title: 'Warm Body', briefing: who + ' must reach the safe house alive. Shield them the whole way.', verb: 'scene', reward: rew, heatStart: 1 }, scene: { objective: 'Escort ' + who, nav: 'zone:' + mid, spawn, rules }, outcomeHint: 'protected' };
                 }
                 if (kind === 'bomb') {
-                    const car = id(), dump = P(1000, 1500), fuse = 40 + (Math.random() * 20 | 0), from = this.person();
-                    const spawn = [{ type: 'vehicle', id: car, dx: this.jit(280, 60), dy: this.jit(120, 60), color: 'pink', marked: true }, { type: 'zone', id: 'dz', dx: dump.dx, dy: dump.dy, r: 110, label: 'DEAD DROP', color: 'red' }];
-                    const rules = [{ when: 'in_vehicle:' + car, do: [{ act: 'timer', id: 'fuse', seconds: fuse }, { act: 'phone', from, text: fuse + ' seconds. Drive it out, hero.' }, { act: 'objective', text: 'Dump the rigged car — ' + fuse + 's', nav: 'zone:dz' }] }, { when: 'enter_zone:dz', do: [{ act: 'explode', id: car }, { act: 'shake' }, { act: 'banner', text: 'Contained. Barely.' }, { act: 'reward', amount: rew }, { act: 'complete' }] }, { when: 'timer:fuse', do: [{ act: 'explode', id: car }, { act: 'fail', reason: 'the fuse won' }] }];
-                    return { banner: 'a gift was left for you. it is ticking.', mission: { title: 'Wire In The Trunk', briefing: from + ' left a rigged car nearby. Get it far from the crowds.', verb: 'scene', reward: rew }, scene: { objective: 'Reach the rigged car', nav: 'vehicle:' + car, spawn, rules }, outcomeHint: 'defused' };
+                    const car = id(), dump = P(1000, 1450), fuse = 42 + (Math.random() * 22 | 0), from = antag;
+                    const spawn = [{ type: 'vehicle', id: car, dx: this.jit(280, 60), dy: this.jit(120, 60), color: 'pink', marked: true, name: 'RIGGED CAR' }, { type: 'zone', id: 'dz', dx: dump.dx, dy: dump.dy, r: 110, label: 'DEAD DROP', color: 'red' }];
+                    const rules = [
+                        { when: 'start', do: [{ act: 'phone', from, text: 'The pink car is mine to give and yours to move. Get in it.' }, { act: 'objective', text: 'Get into the rigged car', nav: 'vehicle:' + car }] },
+                        { when: 'in_vehicle:' + car, once: true, do: [{ act: 'timer', id: 'fuse', seconds: fuse }, { act: 'phone', from, text: fuse + ' seconds before it blows. Drive it out of the crowd.' }, { act: 'banner', text: 'It is armed \u2014 dump it far away, fast.' }, { act: 'objective', text: 'Dump the rigged car', nav: 'zone:dz' }] },
+                        { when: 'enter_zone:dz', do: [{ act: 'explode', id: car }, { act: 'shake' }, { act: 'banner', text: 'Blown in the open. Nobody hurt but you.' }, { act: 'reward', amount: rew }, { act: 'complete' }] },
+                        { when: 'timer:fuse', do: [{ act: 'explode', id: car }, { act: 'fail', reason: 'the fuse won' }] }
+                    ];
+                    return { banner: 'a gift was left for you. it is ticking.', mission: { title: 'Wire In The Trunk', briefing: from + ' left a rigged car. Get it away from people before it goes.', verb: 'scene', reward: rew }, scene: { objective: 'Reach the rigged car', nav: 'vehicle:' + car, spawn, rules }, outcomeHint: 'defused' };
                 }
                 if (kind === 'choice') {
-                    const gz = id(), rz = id(), g = P(380, 560), r = P(380, 560);
-                    const spawn = [{ type: 'zone', id: gz, dx: g.dx, dy: g.dy, r: 90, label: 'THE CLEAN WAY', color: 'gold' }, { type: 'zone', id: rz, dx: -Math.abs(r.dx), dy: r.dy, r: 90, label: 'THE OTHER WAY', color: 'red' }];
-                    const rules = [{ when: 'enter_zone:' + gz, do: [{ act: 'reward', amount: (rew * .7) | 0 }, { act: 'banner', text: 'Restraint. The city remembers mercy too.' }, { act: 'complete' }] }, { when: 'enter_zone:' + rz, do: [{ act: 'reward', amount: (rew * 1.6) | 0 }, { act: 'heat', set: 3 }, { act: 'gang', dx: 200, dy: 0 }, { act: 'banner', text: 'Blood money spends the same. Now run.' }, { act: 'complete' }] }];
-                    return { banner: 'two doors. one city is watching which you pick.', mission: { title: 'Two Doors', briefing: 'Easy money one way, ugly money the other. Choose.', verb: 'scene', reward: rew }, scene: { objective: 'Pick a door', nav: 'zone:' + gz, spawn, rules }, outcomeHint: 'choice' };
+                    const dz = id(), gz = id(), rz = id(), esc = id(), d = P(340, 520), g = P(360, 520), r = P(360, 520), e = P(760, 1050);
+                    const spawn = [{ type: 'zone', id: dz, dx: d.dx, dy: d.dy, r: 84, label: 'THE JOB', color: 'purple' }];
+                    const rules = [
+                        { when: 'start', do: [{ act: 'phone', from: antag, text: 'Two ways to do this. Get to the purple ring and choose.' }, { act: 'objective', text: 'Reach the job', nav: 'zone:' + dz }] },
+                        { when: 'enter_zone:' + dz, once: true, do: [{ act: 'banner', text: 'Clean and quiet, or loud and rich. Pick a ring.' }, { act: 'spawn', type: 'zone', id: gz, dx: g.dx, dy: g.dy, r: 82, label: 'QUIET WAY', color: 'gold' }, { act: 'spawn', type: 'zone', id: rz, dx: -Math.abs(r.dx), dy: r.dy, r: 82, label: 'LOUD WAY', color: 'red' }, { act: 'objective', text: 'Choose your approach', nav: 'zone:' + gz }] },
+                        { when: 'enter_zone:' + gz, once: true, do: [{ act: 'despawn', id: rz }, { act: 'banner', text: 'Quiet it is \u2014 but a witness is tailing you.' }, { act: 'spawn', type: 'npc', id: 'wit', name: this.person(), dx: 90, dy: 70, color: 'orange', role: 'hostile', speed: 104, behavior: { kind: 'chase_player' } }, { act: 'spawn', type: 'zone', id: esc, dx: e.dx, dy: e.dy, r: 96, label: 'SHAKE THE TAIL', color: 'blue' }, { act: 'objective', text: 'Lose the witness', nav: 'zone:' + esc }] },
+                        { when: 'enter_zone:' + rz, once: true, do: [{ act: 'despawn', id: gz }, { act: 'heat', set: 3 }, { act: 'gang', dx: 160, dy: 0 }, { act: 'banner', text: 'Loud it is. Everyone heard \u2014 now run.' }, { act: 'spawn', type: 'zone', id: esc, dx: e.dx, dy: e.dy, r: 96, label: 'GET CLEAR', color: 'blue' }, { act: 'objective', text: 'Get clear of the heat', nav: 'zone:' + esc }] },
+                        { when: 'enter_zone:' + esc, do: [{ act: 'banner', text: 'Done. The city files this one under your name.' }, { act: 'reward', amount: rew }, { act: 'complete' }] }
+                    ];
+                    return { banner: 'two doors. one city is watching which you pick.', mission: { title: 'Two Doors', briefing: 'A job with a clean path and an ugly one. Your call, your consequence.', verb: 'scene', reward: rew }, scene: { objective: 'Reach the job', nav: 'zone:' + dz, spawn, rules }, outcomeHint: 'choice' };
                 }
                 if (kind === 'stakeout') {
-                    const rat = this.person(), z = id(), w = P(340, 560);
+                    const rat = this.person(), z = id(), esc = id(), w = P(340, 560), rp = P(90, 150), e = P(700, 1000);
                     const spawn = [{ type: 'zone', id: z, dx: w.dx, dy: w.dy, r: 100, label: 'STAKEOUT', color: 'blue' }];
-                    const rp = P(90, 160);
-                    const rules = [{ when: 'zone_stay:' + z + ':7', once: true, do: [{ act: 'spawn', type: 'npc', id: 'rat', name: rat, dx: rp.dx, dy: rp.dy, color: 'orange', role: 'neutral', speed: 132, behavior: { kind: 'flee_player' } }, { act: 'say', id: 'rat', text: 'No — not tonight, not me!' }, { act: 'objective', text: rat + ' is bolting — run them down', nav: 'npc:rat' }, { act: 'give', kind: 'ammo', amount: 8 }] }, { when: 'npc_dead:rat', do: [{ act: 'reward', amount: rew }, { act: 'banner', text: 'The corner is quiet again.' }, { act: 'complete' }] }];
-                    return { banner: 'sit. watch. do not let this one leave.', mission: { title: 'Stakeout', briefing: 'Hold the corner. When ' + rat + ' runs, end it.', verb: 'scene', reward: rew, heatStart: 1 }, scene: { objective: 'Hold the stakeout', nav: 'zone:' + z, spawn, rules }, outcomeHint: 'silenced' };
+                    const rules = [
+                        { when: 'start', do: [{ act: 'phone', from: antag, text: 'Sit on the blue ring. When the rat runs, he does not get far.' }, { act: 'objective', text: 'Hold the stakeout', nav: 'zone:' + z }] },
+                        { when: 'zone_stay:' + z + ':6', once: true, do: [{ act: 'spawn', type: 'npc', id: 'rat', name: rat, dx: rp.dx, dy: rp.dy, color: 'orange', role: 'neutral', speed: 134, behavior: { kind: 'flee_player' } }, { act: 'say', id: 'rat', text: 'No \u2014 not me, not tonight!' }, { act: 'give', kind: 'ammo', amount: 8 }, { act: 'banner', text: rat + ' is bolting \u2014 run them down.' }, { act: 'objective', text: 'Chase down ' + rat, nav: 'npc:rat' }] },
+                        { when: 'npc_dead:rat', do: [{ act: 'banner', text: 'The corner is quiet again.' }, { act: 'reward', amount: rew }, { act: 'complete' }] }
+                    ];
+                    return { banner: 'sit. watch. do not let this one leave.', mission: { title: 'Stakeout', briefing: 'Hold the corner until the informant panics \u2014 then make sure he stays.', verb: 'scene', reward: rew, heatStart: 1 }, scene: { objective: 'Hold the stakeout', nav: 'zone:' + z, spawn, rules }, outcomeHint: 'silenced' };
                 }
                 if (kind === 'heist') {
-                    const place = this.biz(), vault = id(), out = id(), vp = P(420, 640), op = P(900, 1300), t = 35 + (Math.random() * 20 | 0);
-                    const spawn = [{ type: 'zone', id: vault, dx: vp.dx, dy: vp.dy, r: 80, label: this.sign(place), color: 'gold' }];
-                    const rules = [{ when: 'start', do: [{ act: 'objective', text: 'Break into ' + place, nav: 'zone:' + vault }] }, { when: 'enter_zone:' + vault, once: true, do: [{ act: 'timer', id: 'alarm', seconds: t }, { act: 'banner', text: 'Alarm tripped — ' + t + 's to vanish' }, { act: 'heat', set: 2 }, { act: 'spawn', type: 'zone', id: out, dx: op.dx, dy: op.dy, r: 100, label: 'FENCE', color: 'green' }, { act: 'objective', text: 'Get the goods to the fence', nav: 'zone:' + out }] }, { when: 'enter_zone:' + out, do: [{ act: 'reward', amount: rew }, { act: 'banner', text: 'Clean exit. ' + place + ' never saw your face.' }, { act: 'complete' }] }, { when: 'timer:alarm', do: [{ act: 'heat', set: 4 }, { act: 'fail', reason: 'too slow — the block lit up' }] }];
-                    return { banner: 'there is a soft target with a hard payout', mission: { title: 'The ' + this.sign(place) + ' Job', briefing: place + ' keeps more than it should. Take it and fence it.', verb: 'scene', reward: rew }, scene: { objective: 'Case ' + place, nav: 'zone:' + vault, spawn, rules }, outcomeHint: 'scored' };
+                    const place = this.biz(), vault = id(), out = id(), vp = P(420, 620), op = P(950, 1300), t = 34 + (Math.random() * 18 | 0);
+                    const spawn = [{ type: 'zone', id: vault, dx: vp.dx, dy: vp.dy, r: 82, label: this.sign(place), color: 'gold' }];
+                    const rules = [
+                        { when: 'start', do: [{ act: 'phone', from: antag, text: place + ' keeps more than it should. Get inside.' }, { act: 'objective', text: 'Break into ' + place, nav: 'zone:' + vault }] },
+                        { when: 'enter_zone:' + vault, once: true, do: [{ act: 'timer', id: 'alarm', seconds: t }, { act: 'banner', text: 'Alarm tripped \u2014 ' + t + 's to disappear.' }, { act: 'heat', set: 2 }, { act: 'spawn', type: 'zone', id: out, dx: op.dx, dy: op.dy, r: 100, label: 'FENCE', color: 'green' }, { act: 'objective', text: 'Run the goods to the fence', nav: 'zone:' + out }] },
+                        { when: 'enter_zone:' + out, do: [{ act: 'banner', text: place + ' never saw your face. Paid.' }, { act: 'reward', amount: rew }, { act: 'complete' }] },
+                        { when: 'timer:alarm', do: [{ act: 'heat', set: 4 }, { act: 'fail', reason: 'too slow \u2014 the block lit up' }] }
+                    ];
+                    return { banner: 'there is a soft target with a hard payout', mission: { title: 'The ' + this.sign(place) + ' Job', briefing: 'Crack ' + place + ', beat the alarm, and fence the take.', verb: 'scene', reward: rew }, scene: { objective: 'Case ' + place, nav: 'zone:' + vault, spawn, rules }, outcomeHint: 'scored' };
                 }
                 if (kind === 'deadline') {
-                    const z = id(), d = P(1000, 1450), t = 45 + (Math.random() * 25 | 0), who = this.person();
-                    const spawn = [{ type: 'zone', id: z, dx: d.dx, dy: d.dy, r: 100, label: 'DELIVERY', color: 'orange' }];
-                    const rules = [{ when: 'start', do: [{ act: 'timer', id: 'clk', seconds: t }, { act: 'objective', text: 'Deliver to ' + who + ' — ' + t + 's', nav: 'zone:' + z }] }, { when: 'enter_zone:' + z, do: [{ act: 'reward', amount: rew }, { act: 'banner', text: who + ' got the package on time.' }, { act: 'complete' }] }, { when: 'timer:clk', do: [{ act: 'fail', reason: 'the window closed' }] }];
-                    return { banner: 'a clock just started somewhere with your name on it', mission: { title: 'Beat The Clock', briefing: who + ' needs this across town before the window shuts.', verb: 'scene', reward: rew, heatStart: 1 }, scene: { objective: 'Race to the drop', nav: 'zone:' + z, spawn, rules }, outcomeHint: 'delivered' };
+                    const pick = id(), drop = id(), pp = P(300, 520), dp = P(1050, 1450), t = 48 + (Math.random() * 26 | 0), who = this.person();
+                    const spawn = [{ type: 'zone', id: pick, dx: pp.dx, dy: pp.dy, r: 84, label: 'PICKUP', color: 'gold' }];
+                    const rules = [
+                        { when: 'start', do: [{ act: 'phone', from: who, text: 'Grab the parcel at the gold ring first \u2014 then run it to me.' }, { act: 'objective', text: 'Grab the parcel', nav: 'zone:' + pick }] },
+                        { when: 'enter_zone:' + pick, once: true, do: [{ act: 'timer', id: 'clk', seconds: t }, { act: 'banner', text: 'Parcel secured \u2014 ' + t + 's to deliver.' }, { act: 'spawn', type: 'zone', id: drop, dx: dp.dx, dy: dp.dy, r: 100, label: 'DELIVER', color: 'orange' }, { act: 'objective', text: 'Deliver to ' + who + ' in time', nav: 'zone:' + drop }] },
+                        { when: 'enter_zone:' + drop, do: [{ act: 'say', id: 'x', text: '' }, { act: 'banner', text: who + ' got it with seconds to spare.' }, { act: 'reward', amount: rew }, { act: 'complete' }] },
+                        { when: 'timer:clk', do: [{ act: 'fail', reason: 'the window closed' }] }
+                    ];
+                    return { banner: 'a clock is about to start with your name on it', mission: { title: 'Beat The Clock', briefing: who + ' needs a parcel picked up and run across town before the window shuts.', verb: 'scene', reward: rew, heatStart: 1 }, scene: { objective: 'Grab the parcel', nav: 'zone:' + pick, spawn, rules }, outcomeHint: 'delivered' };
                 }
-                // finale / hunt — a boss and their crew
-                const boss = this.person(), crew = this.crew();
-                const bp = P(500, 760), m1 = P(300, 520), m2 = P(300, 520);
-                const spawn = [{ type: 'npc', id: 'boss', name: boss, dx: bp.dx, dy: bp.dy, color: 'red', role: 'hostile', hp: 10, speed: 96, behavior: { kind: 'chase_player' } }, { type: 'npc', id: 'm1', name: crew, dx: m1.dx, dy: m1.dy, color: 'red', role: 'hostile', hp: 5, speed: 108, behavior: { kind: 'chase_player' } }, { type: 'npc', id: 'm2', name: crew, dx: m2.dx, dy: m2.dy, color: 'red', role: 'hostile', hp: 5, speed: 108, behavior: { kind: 'chase_player' } }, { type: 'pickup', id: 'am', kind: 'ammo', dx: 120, dy: -90 }];
-                const big = step >= 5;
-                const rules = [{ when: 'start', do: [{ act: 'objective', text: 'End ' + boss, nav: 'npc:boss' }].concat(big ? [{ act: 'shake' }, { act: 'weather', kind: 'night' }] : []) }, { when: 'npc_dead:boss', do: [{ act: 'reward', amount: big ? rew + 300 : rew }, { act: 'banner', text: big ? boss + ' falls. A chapter of the city closes.' : boss + ' is finished.' }].concat(big ? [{ act: 'shake' }, { act: 'give', kind: 'cash', amount: 150 }] : []).concat([{ act: 'complete' }]) }];
-                return { banner: big ? 'everything has been leading to this' : crew + ' is hunting you first', mission: { title: big ? 'Finale: ' + boss.split(' ').pop() : 'Loose Ends', briefing: (big ? 'It ends tonight. ' : '') + boss + ' and ' + crew + ' are coming. Put them down.', verb: 'scene', reward: big ? rew + 300 : rew, heatStart: big ? 3 : 2 }, scene: { objective: 'Take down ' + boss, nav: 'npc:boss', spawn, rules }, outcomeHint: big ? 'finale' : 'won' };
+                if (kind === 'protect') {
+                    const ally = this.person(), z = id(), hp = P(300, 460);
+                    const a1 = P(260, 420), a2 = P(260, 420), a3 = P(300, 480), a4 = P(300, 480);
+                    const spawn = [
+                        { type: 'zone', id: z, dx: hp.dx, dy: hp.dy, r: 110, label: 'HOLD', color: 'gold' },
+                        { type: 'npc', id: 'ally', name: ally, dx: hp.dx, dy: hp.dy + 10, color: 'green', role: 'friendly', behavior: { kind: 'guard' } }
+                    ];
+                    const rules = [
+                        { when: 'start', do: [{ act: 'say', id: 'ally', text: 'They are coming for me. Keep this corner and I live.' }, { act: 'objective', text: 'Hold the corner for ' + ally, nav: 'zone:' + z }] },
+                        { when: 'zone_stay:' + z + ':1', once: true, do: [{ act: 'spawn', type: 'npc', id: 'w1', name: this.crew(), dx: a1.dx, dy: a1.dy, color: 'red', role: 'hostile', speed: 110, behavior: { kind: 'chase_player' } }, { act: 'spawn', type: 'npc', id: 'w2', name: this.crew(), dx: a2.dx, dy: a2.dy, color: 'red', role: 'hostile', speed: 110, behavior: { kind: 'chase_player' } }, { act: 'timer', id: 'wv', seconds: 14 }, { act: 'give', kind: 'ammo', amount: 10 }, { act: 'banner', text: 'First wave \u2014 hold them off.' }] },
+                        { when: 'timer:wv', do: [{ act: 'spawn', type: 'npc', id: 'w3', name: this.crew(), dx: a3.dx, dy: a3.dy, color: 'red', role: 'hostile', speed: 116, behavior: { kind: 'chase_player' } }, { act: 'spawn', type: 'npc', id: 'w4', name: this.crew(), dx: a4.dx, dy: a4.dy, color: 'red', role: 'hostile', speed: 116, behavior: { kind: 'chase_player' } }, { act: 'timer', id: 'wv2', seconds: 14 }, { act: 'say', id: 'ally', text: 'More of them! Almost there!' }, { act: 'banner', text: 'Second wave \u2014 do not break.' }] },
+                        { when: 'timer:wv2', do: [{ act: 'say', id: 'ally', text: 'They are pulling back. You did it.' }, { act: 'banner', text: 'You held the corner. ' + ally + ' walks away.' }, { act: 'reward', amount: rew + 40 }, { act: 'complete' }] },
+                        { when: 'npc_dead:ally', do: [{ act: 'fail', reason: ally + ' was killed' }] }
+                    ];
+                    return { banner: 'someone needs a wall between them and the dark', mission: { title: 'Hold The Line', briefing: ally + ' is marked for death. Hold their corner through the crews they send.', verb: 'scene', reward: rew + 40, heatStart: 2 }, scene: { objective: 'Hold the corner', nav: 'zone:' + z, spawn, rules }, outcomeHint: 'defended' };
+                }
+                // finale \u2014 clear the guard, then the boss becomes the target
+                const boss = antag, crew = this.crew(), big = step >= 5;
+                const bp = P(560, 780), m1 = P(300, 480), m2 = P(300, 480);
+                const spawn = [
+                    { type: 'npc', id: 'boss', name: boss, dx: bp.dx, dy: bp.dy, color: 'red', role: 'hostile', hp: big ? 14 : 9, speed: 92, behavior: { kind: 'guard' } },
+                    { type: 'npc', id: 'g1', name: crew, dx: m1.dx, dy: m1.dy, color: 'red', role: 'hostile', hp: 5, speed: 112, behavior: { kind: 'chase_player' } },
+                    { type: 'npc', id: 'g2', name: crew, dx: m2.dx, dy: m2.dy, color: 'red', role: 'hostile', hp: 5, speed: 112, behavior: { kind: 'chase_player' } },
+                    { type: 'pickup', id: 'am', kind: 'ammo', dx: 120, dy: -90 }
+                ];
+                const rules = [
+                    { when: 'start', do: [{ act: 'phone', from: boss, text: 'You came to end me? Get through my people first.' }, { act: 'objective', text: 'Cut down ' + boss + '\u2019s guard', nav: 'npc:g1' }].concat(big ? [{ act: 'shake' }, { act: 'weather', kind: 'night' }] : []) },
+                    { when: 'npc_dead:g1', do: [{ act: 'objective', text: 'Finish the guard', nav: 'npc:g2' }] },
+                    { when: 'npc_dead:g2', do: [{ act: 'say', id: 'boss', text: 'Fine. Myself, then.' }, { act: 'behavior', id: 'boss', kind: 'chase_player', speed: 104 }, { act: 'banner', text: boss + ' steps up \u2014 finish this.' }, { act: 'objective', text: 'Take down ' + boss, nav: 'npc:boss' }] },
+                    { when: 'npc_dead:boss', do: [{ act: 'banner', text: big ? boss + ' falls. A chapter of the city closes.' : boss + ' is finished.' }, { act: 'reward', amount: big ? rew + 300 : rew }].concat(big ? [{ act: 'shake' }, { act: 'give', kind: 'cash', amount: 150 }] : []).concat([{ act: 'complete' }]) }
+                ];
+                return { banner: big ? 'everything has been leading to this' : crew + ' is hunting you first', mission: { title: big ? 'Finale: ' + boss.split(' ').pop() : 'Loose Ends', briefing: (big ? 'It ends tonight. ' : '') + boss + ' hides behind ' + crew + '. Clear the guard, then take the boss.', verb: 'scene', reward: big ? rew + 300 : rew, heatStart: big ? 3 : 2 }, scene: { objective: 'Break ' + boss + '\u2019s guard', nav: 'npc:g1', spawn, rules }, outcomeHint: big ? 'finale' : 'won' };
             },
+
             // ---- arc memory (persisted so the saga reads continuous) ----
             newArc() {
                 const seed = (muse && muse.length ? muse : ['neon', 'harbor', 'static']);
@@ -3165,7 +3224,7 @@
                 }
                 else if (lm.style === 'custom' && !walkable) { // an AI-composed building
                     g.fillStyle = lm.roof ? LPAL[lm.roof] : '#1b2029'; g.fillRect(x + 6, y + 6, BS - 20, BS - 20);
-                    g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(x + 6, y + 6, BS - 20, 4); g.fillRect(x + 6, y + 6, 4, BS - 20);
+                    g.fillStyle = 'rgba(255,255,255,.10)'; g.fillRect(x + 6, y + 6, BS - 20, 5); g.fillRect(x + 6, y + 6, 5, BS - 20); g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x + 6, y + BS - 19, BS - 20, 5);
                     if (lm.glyph) drawGlyph(x + (BS - 8) / 2, y + (BS - 8) / 2 + 4, BS - 54, lm.glyph, col)
                 }
                 else if (lm.style === 'billboard') {
