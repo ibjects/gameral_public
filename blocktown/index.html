@@ -1252,29 +1252,30 @@ Steps indexed 0..N-1. next defaults next index; -1 ends job successfully. onFail
       function pursuit(dt) {
          const p = S.player;
          if (p.heat > .1) {
-            const target = Math.min(7, Math.ceil(p.heat) + 1);
-            if (police.length < target && Math.random() < dt * .9) { const a = Math.random() * TAU, q = roadPoint(p.x + Math.cos(a) * 650, p.y + Math.sin(a) * 650); police.push({ id: uid(), x: q.x, y: q.y, hp: 85, a: 0, face: 0, cd: 1, arrest: 0 }) }
+            const target = Math.min(5, Math.ceil(p.heat));
+            if (police.length < target && Math.random() < dt * .5) { const a = Math.random() * TAU, q = roadPoint(p.x + Math.cos(a) * 650, p.y + Math.sin(a) * 650); police.push({ id: uid(), x: q.x, y: q.y, hp: 85, a: 0, face: 0, cd: 1, arrest: 0 }) }
             let seen = false, close = false;
             for (const c of police) {
                const d = dist(c, p), los = d < 430 && lineClear(c, p);
                if (los) { seen = true; c.alert = 1 }
                if (d < 34) close = true;
-               if (!c.roadblock || d < 300) chaseRoad(c, p, 95 + p.heat * 9, dt); else setFace(c, Math.atan2(p.y - c.y, p.x - c.x));
+               if (!c.roadblock || d < 300) chaseRoad(c, p, 88 + p.heat * 6, dt); else setFace(c, Math.atan2(p.y - c.y, p.x - c.x));
                c.cd -= dt;
-               if (d < 260 && d > 55 && los && p.heat >= 2 && c.cd <= 0) { enemyShoot(c, p); c.cd = 1.1 + Math.random() * .7 }
+               if (d < 260 && d > 55 && los && p.heat >= 3 && c.cd <= 0) { enemyShoot(c, p); c.cd = 1.5 + Math.random() * .9 }
             }
             seen = chopperTick(dt, seen);
-            if (p.heat >= 3) { roadblockClock -= dt; if (roadblockClock <= 0) { roadblockClock = 26 + Math.random() * 16; spawnRoadblock() } }
+            if (p.heat >= 4) { roadblockClock -= dt; if (roadblockClock <= 0) { roadblockClock = 45 + Math.random() * 25; spawnRoadblock() } }
             if (seen) p.unseen = 0; else p.unseen += dt;
-            if (p.unseen > 6) {
-               p.heat = Math.max(0, p.heat - dt * .22);
+            if (p.unseen > 4) {
+               p.heat = Math.max(0, p.heat - dt * .38);
+               if (p.heat < .15) p.heat = 0;
                if (p.heat === 0) { police = []; clearPoliceProps(); toast('You lost the police.'); log('Escape', 'Lost the police.'); beat('You lost the police in ' + districtAt(p.x, p.y).name + '.', 'escape'); tickerPush('Dispatch: we have lost them.') }
             }
             const v = vehicle(p.vehicle), speed = v ? Math.abs(v.speed) : Math.hypot((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y) * 100;
             if (close && speed < 15 && !(v && v.air)) { p.arrest = (p.arrest || 0) + dt; if (p.arrest > 3) defeat('arrest') } else p.arrest = 0;
          } else {
             if (police.length || chopper || S.vehicles.some(v => v.roadblock)) clearPoliceProps();
-            police = []; p.arrest = 0; roadblockClock = 0;
+            police = []; p.arrest = 0; roadblockClock = 24 + Math.random() * 14;
          }
       }
       function chaseRoad(e, target, speed, dt) { let dx = target.x - e.x, dy = target.y - e.y, d = Math.hypot(dx, dy); if (d < 20) return; let q = target; if (!lineClear(e, target)) { const start = roadPoint(e.x, e.y), end = roadPoint(target.x, target.y); if (dist(e, start) > 36) q = start; else { const vx = Math.round(e.x / CELL) * CELL + 24, hy = Math.round(e.y / CELL) * CELL + 24; const vertical = Math.abs(e.x - vx) < 38; let nx, ny; if (vertical) { nx = vx; ny = Math.round(end.y / CELL) * CELL + 24; if (Math.abs(e.y - ny) < 32) { nx = end.x; ny = e.y } } else { nx = Math.round(end.x / CELL) * CELL + 24; ny = hy; if (Math.abs(e.x - nx) < 32) { nx = e.x; ny = end.y } } q = { x: nx, y: ny } } } dx = q.x - e.x; dy = q.y - e.y; d = Math.hypot(dx, dy); if (d > 2) { setFace(e, Math.atan2(dy, dx)); moveBody(e, dx / d * speed * dt, dy / d * speed * dt, 11) } }
@@ -1470,9 +1471,52 @@ Steps indexed 0..N-1. next defaults next index; -1 ends job successfully. onFail
       const DIRS = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }];
       function lanePoint(node, dir, distance) { const f = DIRS[dir]; return { x: node.x + f.x * distance - f.y * 25, y: node.y + f.y * distance + f.x * 25 } }
       function trafficRoute(v) { const node = v.nextNode, f = DIRS[v.dir]; const turn = Math.random(); let next = v.dir; if (turn < .18) next = (next + 1) % 4; else if (turn < .3) next = (next + 3) % 4; const out = DIRS[next], start = lanePoint(node, v.dir, -74), end = lanePoint(node, next, 74); v.route = [start]; if (next === v.dir) v.route.push(end); else { const control = { x: node.x - f.y * 25 - out.y * 25, y: node.y + f.x * 25 + out.x * 25 }; for (let i = 1; i <= 8; i++) { const t = i / 8, u = 1 - t; v.route.push({ x: u * u * start.x + 2 * u * t * control.x + t * t * end.x, y: u * u * start.y + 2 * u * t * control.y + t * t * end.y }) } } v.dir = next; v.nextNode = { x: node.x + out.x * CELL, y: node.y + out.y * CELL }; }
-      function spawnTraffic() { const p = S.player; for (let attempt = 0; attempt < 80 && traffic.length < 24; attempt++) { const bx = Math.floor(p.x / CELL) + Math.floor(Math.random() * 7) - 3, by = Math.floor(p.y / CELL) + Math.floor(Math.random() * 7) - 3, dir = Math.floor(Math.random() * 4), node = { x: bx * CELL, y: by * CELL }, q = lanePoint(node, dir, 90 + Math.random() * 280), f = DIRS[dir], v = { id: uid(), ...q, a: Math.atan2(f.y, f.x), dir, nextNode: { x: node.x + f.x * CELL, y: node.y + f.y * CELL }, speed: 0, cruise: 70 + Math.random() * 45, color: ['#75969b', '#bead79', '#b4766b', '#c7cecb', '#67755c'][Math.floor(Math.random() * 5)], kind: 'car', hp: 75, length: 64, width: 32, mass: 1, traffic: true, route: [], wait: 0 }; if (dist(v, p) < 330 || dist(v, p) > 1650 || allGroundCars().some(o => dist(o, v) < 110) || hullBlocked(v)) continue; trafficRoute(v); traffic.push(v) } }
+      function viewRadius() { return Math.hypot(W, H) / 2 / Math.max(.2, cam.z) }
+      function trafficCap() { return clamp(Math.round(viewRadius() / 48), 10, 22) }
+      function laneGapOk(v, gap) { for (const o of allGroundCars()) { const dx = o.x - v.x, dy = o.y - v.y; if (dx * dx + dy * dy < gap * gap) return false } return true }
+      function nearestDir(a) { let best = 0, bd = 9; for (let i = 0; i < 4; i++) { const d = Math.abs(angDelta(a, Math.atan2(DIRS[i].y, DIRS[i].x))); if (d < bd) { bd = d; best = i } } return best }
+      // Re-plan a legal route from wherever a car has ended up, aiming at the next
+      // junction ahead of it. Used to recover from knocks, kerbs and blocked lanes.
+      function trafficRetarget(v) {
+         const dir = (v.dir === undefined ? nearestDir(v.a) : v.dir), f = DIRS[dir];
+         let nx, ny;
+         if (f.x > 0) nx = (Math.floor(v.x / CELL) + 1) * CELL; else if (f.x < 0) nx = (Math.ceil(v.x / CELL) - 1) * CELL; else nx = Math.round(v.x / CELL) * CELL;
+         if (f.y > 0) ny = (Math.floor(v.y / CELL) + 1) * CELL; else if (f.y < 0) ny = (Math.ceil(v.y / CELL) - 1) * CELL; else ny = Math.round(v.y / CELL) * CELL;
+         v.dir = dir; v.nextNode = { x: nx, y: ny }; v.route = [];
+         trafficRoute(v);
+         v.stuck = 0; v.hold = 0; v.overtaking = 0;
+      }
+      // Is the oncoming lane free enough to pull out into? Checked in the car's own
+      // frame: a strip about 50 units to its left, from just behind to well ahead.
+      function overtakeClear(v, f, cars, lead) {
+         const px = -f.y, py = f.x;
+         for (const o of cars) {
+            if (o === v || o === lead) continue;   // the car we are passing is the whole point
+            const ox = o.x - v.x, oy = o.y - v.y;
+            if (ox * ox + oy * oy > 78400) continue;
+            const forward = ox * f.x + oy * f.y, side = ox * px + oy * py;
+            if (forward > -70 && forward < 240 && side < -14 && side > -88) return false;
+         }
+         return true;
+      }
+      function spawnTraffic() {
+         const p = S.player, ring = viewRadius() + 150, cap = trafficCap();
+         let added = 0;
+         for (let attempt = 0; attempt < 60 && traffic.length < cap && added < 3; attempt++) {
+            const ang = Math.random() * TAU, rad = ring + Math.random() * 380;
+            const bx = Math.round((p.x + Math.cos(ang) * rad) / CELL), by = Math.round((p.y + Math.sin(ang) * rad) / CELL);
+            const dir = Math.floor(Math.random() * 4), node = { x: bx * CELL, y: by * CELL };
+            const q = lanePoint(node, dir, 115 + Math.random() * 240), f = DIRS[dir];
+            const v = { id: uid(), ...q, a: Math.atan2(f.y, f.x), dir, nextNode: { x: node.x + f.x * CELL, y: node.y + f.y * CELL }, speed: 50 + Math.random() * 35, cruise: 70 + Math.random() * 45, color: ['#75969b', '#bead79', '#b4766b', '#c7cecb', '#67755c'][Math.floor(Math.random() * 5)], kind: 'car', hp: 75, length: 64, width: 32, mass: 1, traffic: true, route: [], wait: 0, hold: 0, stuck: 0, mix: 0, overtaking: 0, replans: 0 };
+            const d = dist(v, p);
+            // never pop into view, never drop into the back of an existing queue
+            if (d < ring - 40 || d > ring + 900) continue;
+            if (hullBlocked(v) || !laneGapOk(v, 170)) continue;
+            trafficRoute(v); traffic.push(v); added++;
+         }
+      }
       function fillTraffic() {
-         const p = S.player; traffic = traffic.filter(v => dist(v, p) < 1800 && v.hp > 0); spawnTraffic();
+         const p = S.player, keep = viewRadius() * 2.2 + 500; traffic = traffic.filter(v => dist(v, p) < keep && v.hp > 0); spawnTraffic();
          pedestrians = pedestrians.filter(v => dist(v, p) < 1400); while (pedestrians.length < 38) { const b = getBlock(Math.floor(p.x / CELL) + Math.floor(Math.random() * 5) - 2, Math.floor(p.y / CELL) + Math.floor(Math.random() * 5) - 2), side = Math.random() < .5; pedestrians.push({ id: uid(), x: b.x + (side ? 65 : 100 + Math.random() * 280), y: b.y + (side ? 100 + Math.random() * 280 : 65), dirA: side ? Math.PI / 2 : 0, a: side ? Math.PI / 2 : 0, face: side ? Math.PI / 2 : 0, sc: .9 + Math.random() * .2, skin: ['#c6a98b', '#8d6748', '#e0bd9c', '#6f4e35', '#a9855f'][Math.floor(Math.random() * 5)], hair: ['#2c2620', '#4a4037', '#6b5a44', '#1d1a18', '#8a7758'][Math.floor(Math.random() * 5)], axis: side ? 'y' : 'x', origin: { x: b.x, y: b.y }, hp: 40, color: ['#c09d7c', '#729d98', '#c59898', '#a1a9b6'][Math.floor(Math.random() * 4)], panic: 0 }) }
          for (const v of S.vehicles) { if (v.hp > 0 || v.id === p.vehicle) continue; for (let i = 0; i < 14; i++)particles.push({ x: v.x + (Math.random() - .5) * 52, y: v.y + (Math.random() - .5) * 52, r: 7 + Math.random() * 11, life: .9, max: .9, color: i % 2 ? '#ffc370' : '#7b6254' }); const st = S.mission && S.mission.state; if (st && st.vehicle === v.id) advance(false, 'The mission vehicle was destroyed.') } S.vehicles = S.vehicles.filter(v => v.hp > 0 || v.id === p.vehicle); S.vehicles = S.vehicles.filter(v => v.id === p.vehicle || v.mission || v.owned || dist(v, p) < 2300); if (blocks.size > 650) for (const [k, b] of blocks) if (Math.abs(b.x - p.x) > 4500 || Math.abs(b.y - p.y) > 4500) blocks.delete(k);
 
@@ -1481,20 +1525,38 @@ Steps indexed 0..N-1. next defaults next index; -1 ends job successfully. onFail
       function trafficTick(dt) {
          const p = S.player, cars = allGroundCars();
          honkClock = Math.max(0, honkClock - dt);
+
+         // Right of way: whoever is inside the junction box owns it. Crossing
+         // traffic waits at the line instead of driving into the same square.
+         const owner = new Map();
+         for (const v of traffic) {
+            const jx = Math.round(v.x / CELL) * CELL, jy = Math.round(v.y / CELL) * CELL;
+            if (Math.abs(v.x - jx) < 66 && Math.abs(v.y - jy) < 66) {
+               const k = jx + ',' + jy;
+               if (!owner.has(k)) owner.set(k, { id: v.id, dir: v.dir });
+            }
+         }
+
          for (const v of traffic) {
             if (!v.route || !v.route.length) trafficRoute(v);
-            let target = v.route[0];
-            if (dist(v, target) < 7) { v.route.shift(); if (!v.route.length) trafficRoute(v); target = v.route[0] }
-            const dx = target.x - v.x, dy = target.y - v.y, desired = Math.atan2(dy, dx), angle = mod(desired - v.a + Math.PI, TAU) - Math.PI;
-            let desiredSpeed = v.route.length > 2 ? 45 : v.cruise;
             const f = { x: Math.cos(v.a), y: Math.sin(v.a) };
-            let closest = Infinity, blockedByPlayer = false;
+            // Drop waypoints already behind us, so a shunt never makes a car reverse
+            // into the queue or spin looking for a point it has passed.
+            while (v.route.length > 1 && (v.route[0].x - v.x) * f.x + (v.route[0].y - v.y) * f.y < -14) v.route.shift();
+            let target = v.route[0];
+            if (dist(v, target) < 9) { v.route.shift(); if (!v.route.length) trafficRoute(v); target = v.route[0] }
+
+            let desiredSpeed = v.route.length > 2 ? 46 : v.cruise;
+
+            // ---- what is ahead in my lane
+            const corridor = (v.mix || 0) > .35 ? 19 : 30;
+            let closest = Infinity, lead = null, blockedByPlayer = false;
             for (const o of cars) {
                if (o === v) continue;
                const ox = o.x - v.x, oy = o.y - v.y;
                if (ox * ox + oy * oy > 40000) continue;
                const forward = ox * f.x + oy * f.y, side = Math.abs(-ox * f.y + oy * f.x);
-               if (forward > 0 && side < 30 && forward < 170) { const gap = forward - (v.length + o.length) / 2; if (gap < closest) { closest = gap; blockedByPlayer = o.id === p.vehicle } }
+               if (forward > 0 && side < corridor && forward < 170) { const gap = forward - (v.length + o.length) / 2; if (gap < closest) { closest = gap; lead = o; blockedByPlayer = o.id === p.vehicle } }
             }
             for (const e of pedestrians) {
                if (e.hp <= 0) continue;
@@ -1509,19 +1571,61 @@ Steps indexed 0..N-1. next defaults next index; -1 ends job successfully. onFail
             }
             if (closest < 95) desiredSpeed = Math.min(desiredSpeed, Math.max(0, (closest - 13) * 1.2));
             if (v.shaken > 0) desiredSpeed = Math.min(desiredSpeed, 22);
-            if (p.heat >= 3 && dist(v, p) < 420) desiredSpeed = Math.min(desiredSpeed, 30);
+            // A wide chase slowdown used to turn every pursuit into a rolling roadblock.
+            if (p.heat >= 4 && dist(v, p) < 280) desiredSpeed = Math.min(desiredSpeed, 46);
+
+            // ---- a lane blocked by something parked gets overtaken, not queued behind.
+            // The pull-out only happens when the opposite lane is genuinely empty,
+            // which also means only one car in a queue can be out there at a time.
+            const leadStatic = lead && Math.abs((driven(lead) ? lead.speed : 0) || 0) < 7;
+            v.hold = (closest < 70 && leadStatic) ? (v.hold || 0) + dt : Math.max(0, (v.hold || 0) - dt * 1.6);
+            if (v.hold > 1.5 && !(v.overtaking > 0) && overtakeClear(v, f, cars, lead)) v.overtaking = 4;
+            if (v.overtaking > 0) {
+               v.overtaking -= dt;
+               v.mix = Math.min(1, (v.mix || 0) + dt * 2.4);
+               desiredSpeed = Math.max(desiredSpeed, 40);
+            } else v.mix = Math.max(0, (v.mix || 0) - dt * 1.6);
+            const lateral = -50 * (v.mix || 0);
+
+            // ---- yield at the junction line if someone crossing already owns it
+            const jx = Math.round(v.x / CELL) * CELL, jy = Math.round(v.y / CELL) * CELL;
+            const inside = Math.abs(v.x - jx) < 66 && Math.abs(v.y - jy) < 66;
+            if (!inside) {
+               const toJunction = (jx - v.x) * f.x + (jy - v.y) * f.y;
+               if (toJunction > 0 && toJunction < 155) {
+                  const held = owner.get(jx + ',' + jy);
+                  if (held && held.id !== v.id && held.dir !== v.dir) desiredSpeed = Math.min(desiredSpeed, Math.max(0, (toJunction - 80) * 1.1));
+               }
+            }
+
+            const aimX = target.x - f.y * lateral, aimY = target.y + f.x * lateral;
+            const desired = Math.atan2(aimY - v.y, aimX - v.x), angle = mod(desired - v.a + Math.PI, TAU) - Math.PI;
+
             v.braking = desiredSpeed < v.speed - 10;
-            v.speed += clamp(desiredSpeed - v.speed, -260 * dt, 48 * dt);
+            v.speed += clamp(desiredSpeed - v.speed, -260 * dt, 52 * dt);
+            if (v.speed < 0) v.speed = 0;
             const oldA = v.a;
             v.a += clamp(angle, -dt * 2.8, dt * 2.8);
             if (hullBlocked(v)) v.a = oldA;
             const hit = moveVehicle(v, Math.cos(v.a) * v.speed * dt, Math.sin(v.a) * v.speed * dt);
-            if (hit) { v.kx = (v.kx || 0) + hit.nx * Math.abs(v.speed) * .2; v.ky = (v.ky || 0) + hit.ny * Math.abs(v.speed) * .2; v.speed = 0 }
+            // A kerb clip scrubs speed instead of killing it dead with no way back.
+            if (hit) { v.kx = (v.kx || 0) + hit.nx * Math.abs(v.speed) * .15; v.ky = (v.ky || 0) + hit.ny * Math.abs(v.speed) * .15; v.speed *= .25; v.stuck = (v.stuck || 0) + dt * 2 }
             runOver(v, false);
+
+            // ---- recovery ladder, so nothing can sit still forever
+            const stalled = v.speed < 7 && (desiredSpeed > 12 || v.hold > 1.5);
+            v.stuck = stalled ? (v.stuck || 0) + dt : Math.max(0, (v.stuck || 0) - dt * 2);
+            if (v.speed > 50) v.replans = 0;
+            if (v.stuck > 2.6) {
+               v.replans = (v.replans || 0) + 1;
+               trafficRetarget(v);
+               if (v.replans > 2 && dist(v, p) > viewRadius() * .8) v.hp = 0;
+            }
+
             v.wait = v.speed < 3 ? v.wait + dt : 0;
             if (blockedByPlayer && v.wait > 1.3 && honkClock <= 0 && dist(v, p) < 240) { honkClock = 1.7; v.wait = 0; beep(330, .13, .028); floater(v, 'HONK') }
             // Out-of-view stalled traffic can be streamed out; never teleport visible cars.
-            if (v.wait > 16 && dist(v, p) > Math.max(W, H) / cam.z * .65) v.hp = 0;
+            if (v.wait > 14 && dist(v, p) > viewRadius() * .8) v.hp = 0;
          }
       }
 
@@ -1530,7 +1634,7 @@ Steps indexed 0..N-1. next defaults next index; -1 ends job successfully. onFail
       const angDelta = (a, b) => mod(b - a + Math.PI, TAU) - Math.PI, pick = a => a[Math.floor(Math.random() * a.length)];
       function turnTo(o, target, rate, dt) { const d = angDelta(o.a || 0, target), max = rate * dt; o.a = (o.a || 0) + clamp(d, -max, max) }
       function setFace(o, angle) { o.face = angle; if (o.a === undefined) o.a = angle }
-      let shake = 0, decals = [], floaters = [], tickerClock = 8, tickerLast = '', tickerFade = 0, chopper = null, roadblockClock = 0, honkClock = 0;
+      let shake = 0, decals = [], floaters = [], tickerClock = 8, tickerLast = '', tickerFade = 0, chopper = null, roadblockClock = 30, honkClock = 0;
 
       function addShake(n) { shake = Math.min(15, shake + n) }
       function floater(e, text) { if (floaters.length > 26) floaters.shift(); floaters.push({ x: e.x, y: e.y - 34, text: txt(text, 24), life: 1.7, max: 1.7 }) }
@@ -1557,6 +1661,7 @@ Steps indexed 0..N-1. next defaults next index; -1 ends job successfully. onFail
                e.lean = (e.lean || 0) + (target - (e.lean || 0)) * Math.min(1, dt * 8);
             }
             if (e.alert > 0) e.alert = Math.max(0, e.alert - dt);
+            if (e.hitCd > 0) e.hitCd = Math.max(0, e.hitCd - dt);
          }
          shake = Math.max(0, shake - dt * 26);
          for (const d of decals) d.life -= dt;
@@ -1568,21 +1673,31 @@ Steps indexed 0..N-1. next defaults next index; -1 ends job successfully. onFail
       /* ---- Impact physics. Cars carry a scalar drive speed plus a 2D knock
          velocity, so a hit can shove a car sideways and spin it. ---- */
       function carVelocity(v) { return { x: Math.cos(v.a || 0) * (v.speed || 0) + (v.kx || 0), y: Math.sin(v.a || 0) * (v.speed || 0) + (v.ky || 0) } }
-      function addVelocity(v, dx, dy) { const c = Math.cos(v.a || 0), s = Math.sin(v.a || 0), along = dx * c + dy * s; v.speed = clamp((v.speed || 0) + along, -300, (v.maxSpeed || 480) + 160); v.kx = (v.kx || 0) + dx - along * c; v.ky = (v.ky || 0) + dy - along * s }
+      function driven(v) { return !!(v && (v.traffic || (S && v.id === S.player.vehicle))) }
+      function addVelocity(v, dx, dy) {
+         // A car with nobody at the wheel cannot convert a hit into forward drive,
+         // so the whole impulse becomes knock, which is what actually shoves it.
+         if (!driven(v)) { v.kx = (v.kx || 0) + dx; v.ky = (v.ky || 0) + dy; return }
+         const c = Math.cos(v.a || 0), s = Math.sin(v.a || 0), along = dx * c + dy * s;
+         v.speed = clamp((v.speed || 0) + along, -300, (v.maxSpeed || 480) + 160);
+         v.kx = (v.kx || 0) + dx - along * c; v.ky = (v.ky || 0) + dy - along * s;
+      }
       function applyDrift(v, dt) {
          if (dt <= 0) return;
          const k = Math.hypot(v.kx || 0, v.ky || 0);
          if (k > 2) { const wall = moveVehicle(v, v.kx * dt, v.ky * dt); if (wall) { v.kx *= -.24; v.ky *= -.24 } const d = Math.exp(-dt * 2.9); v.kx *= d; v.ky *= d } else { v.kx = 0; v.ky = 0 }
          if (v.spin) { const old = v.a; v.a += v.spin * dt; if (hullBlocked(v)) v.a = old; v.spin *= Math.exp(-dt * 3.2); if (Math.abs(v.spin) < .03) v.spin = 0 }
+         if (!driven(v) && v.speed) v.speed = 0;
          if (v.jolt) v.jolt = Math.max(0, v.jolt - dt * 95);
          if (v.shaken) v.shaken = Math.max(0, v.shaken - dt);
       }
       function runOver(v, byPlayer) {
          const power = Math.abs(v.speed || 0); if (power < 70) return;
          const strike = e => {
-            if (e.hp <= 0) return;
+            if (e.hp <= 0 || e.hitCd > 0) return;
             const rx = e.x - v.x, ry = e.y - v.y;
             if (rx * rx + ry * ry > 1156) return;
+            e.hitCd = 1.2;
             e.hp -= power * .4; e.panic = 4; e.alert = 2;
             e.kx = (e.kx || 0) + Math.cos(v.a) * power * 1.6; e.ky = (e.ky || 0) + Math.sin(v.a) * power * 1.6;
             v.speed *= .74; v.jolt = Math.max(v.jolt || 0, Math.min(42, power * .13));
@@ -1699,7 +1814,7 @@ Steps indexed 0..N-1. next defaults next index; -1 ends job successfully. onFail
       /* ---- Police escalation: roadblocks and a spotter overhead. ---- */
       function spawnRoadblock() {
          const p = S.player, v = vehicle(p.vehicle), heading = v ? v.a : p.a;
-         const q = roadPoint(p.x + Math.cos(heading) * 640, p.y + Math.sin(heading) * 640);
+         const q = roadPoint(p.x + Math.cos(heading) * 880, p.y + Math.sin(heading) * 880);
          if (dist(q, p) < 300) return;
          const across = heading + Math.PI / 2;
          let placed = 0;
@@ -1729,8 +1844,8 @@ Steps indexed 0..N-1. next defaults next index; -1 ends job successfully. onFail
          const d = dist(chopper, p) || 1;
          chopper.a = Math.atan2(p.y - chopper.y, p.x - chopper.x);
          chopper.blades = (chopper.blades || 0) + dt * 22;
-         if (d > 150) { chopper.x += (p.x - chopper.x) / d * 185 * dt; chopper.y += (p.y - chopper.y) / d * 185 * dt }
-         return d < 330 ? true : seen;
+         if (d > 150) { chopper.x += (p.x - chopper.x) / d * 152 * dt; chopper.y += (p.y - chopper.y) / d * 152 * dt }
+         return d < 240 ? true : seen;
       }
       function drawChopper() {
          if (!chopper) return;
