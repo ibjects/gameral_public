@@ -1,0 +1,400 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const { createServer } = require('node:http');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+let browser, server, base;
+before(async () => {
+  server = createServer((req, res) => {
+    if (req.url === '/favicon.ico') { res.writeHead(204).end(); return; }
+    res.setHeader('Content-Type', 'text/html');
+    res.end(readFileSync(join(__dirname, '..', 'index.html')));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch({ headless: true, ...(process.env.BLOCKTOWN_BROWSER ? { executablePath: process.env.BLOCKTOWN_BROWSER } : {}) });
+});
+after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
+async function game(t, { width = 390, height = 844, start = true } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  const page = await context.newPage(), errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  t.after(async () => { await context.close(); assert.deepEqual(errors, [], 'No uncaught browser errors'); });
+  await page.goto(base);
+  await page.waitForSelector('#offlineBtn');
+  if (start) { await page.click('#offlineBtn'); await page.waitForSelector('#dialogueDone'); await page.click('#dialogueDone'); }
+  return page;
+}
+async function sandbox(page) {
+  await page.evaluate(() => {
+    cancelDirector(); S = newState(); S.seed = 123; S.generated = true; S.directorMode = 'local'; playing = false; paused = false;
+    traffic = []; pedestrians = []; police = []; bullets = []; particles = []; blocks.clear(); radioClear();
+    S.player.invincible = 0; S.player.x = 0; S.player.y = 0; S.player.cash = 1800;
+    directClock = -100000; cam = { x: 0, y: 0, z: .8 }; pendingDefeat = null; keys = {}; joy = { x: 0, y: 0 };
+  });
+}
+const intersects = (a, b) => a && b && a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+for (const [width, height] of [[320,568], [360,640], [390,844], [768,1024], [844,390], [667,375], [1280,800]]) {
+  test(`responsive controls and dialogue ${width}×${height}`, async t => {
+    const page = await game(t, { width, height });
+    const rect = async selector => (await page.locator(selector).isVisible()) ? page.locator(selector).boundingBox() : null;
+    const controls = await rect('.touchActions'), stick = await rect('#stick'), mission = await rect('#mission');
+    assert(!intersects(controls, stick), 'thumb controls are separated');
+    assert(!intersects(mission, controls), 'mission does not cover actions');
+    assert(!intersects(mission, stick), 'mission does not cover joystick');
+    assert(controls.x >= 0 && controls.x + controls.width <= width && controls.y >= 0 && controls.y + controls.height <= height);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.evaluate(() => briefing());
+    const radio = await rect('#radio');
+    assert(!intersects(radio, controls), 'dialogue does not cover touch controls');
+    assert(!intersects(radio, await rect('#mission')), 'dialogue does not cover mission');
+    await page.locator('#dialogueDone').scrollIntoViewIfNeeded();
+    await page.click('#dialogueDone');
+    await page.click('#pauseBtn');
+    const time = await page.evaluate(() => S.elapsed);
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => S.elapsed), time, 'menu pauses simulation');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#overlay').isVisible(), false);
+  });
+}
+test('first local job completes through vehicle entry, collection and delivery; reward is paid once', async t => {
+  const page = await game(t);
+  const result = await page.evaluate(() => {
+    playing = false; const reward = S.mission.reward, original = S.player.cash, car = vehicle(S.mission.state.vehicle);
+    Object.assign(S.player, { x: car.x, y: car.y + 50 }); enterExit(); missionTick(1/60);
+    const afterSteal = activeStep().type;
+    Object.assign(car, activeStep().target); Object.assign(S.player, { x: car.x, y: car.y }); objectiveInteract();
+    const collected = S.inventory.length;
+    Object.assign(car, activeStep().target); Object.assign(S.player, { x: car.x, y: car.y }); objectiveInteract();
+    missionTick(1); cancelDirector();
+    return { afterSteal, collected, inventory: S.inventory.length, mission: S.mission, paid: S.player.cash-original, reward, history: S.history.length };
+  });
+  assert.equal(result.afterSteal, 'collect'); assert.equal(result.collected, 1); assert.equal(result.inventory, 0);
+  assert.equal(result.mission, null); assert.equal(result.paid, result.reward); assert.equal(result.history, 1);
+});
+test('all local story arcs and choice branches validate', async t => {
+  const page = await game(t); await sandbox(page);
+  assert.equal(await page.evaluate(() => { for (let i=0; i<16; i++) { S.chapter=i; validateChapter(localPlan('chapter')); } return true; }), true);
+});
+test('helicopter diagonals have the same top speed and cannot land inside buildings', async t => {
+  const page = await game(t); await sandbox(page);
+  const result = await page.evaluate(() => {
+    const fly = (x,y) => { S.vehicles=[]; const v=makeVehicle(0,0,'helicopter'); S.player.vehicle=v.id; v.air=true; const start={x:v.x,y:v.y}; joy={x,y}; for(let i=0;i<60;i++) update(1/60); return dist(v,start); };
+    const straight=fly(1,0), diagonal=fly(1,1), v=vehicle(S.player.vehicle), b=getBlock(0,0).buildings[0];
+    v.x=b.x+10; v.y=b.y+10; toggleFlight(); const blockedLanding=v.air;
+    v.x=0;v.y=0;toggleFlight(); return {straight,diagonal,blockedLanding,landed:!v.air};
+  });
+  assert(Math.abs(result.straight-result.diagonal)<.01); assert(result.blockedLanding); assert(result.landed);
+});
+test('projectiles damage and destroy unoccupied vehicles; mission destruction has one outcome', async t => {
+  const page = await game(t); await sandbox(page);
+  const result = await page.evaluate(() => {
+    compileMission({steps:[{type:'destroy',dx:150,dy:0,targetName:'Target van'}]}, {x:0,y:0});
+    const v=vehicle(S.mission.state.vehicle), id=v.id;
+    for(let i=0;i<4;i++) { bullets.push({x:v.x-40,y:v.y,vx:780,vy:0,life:1,owner:'player',air:false});tickProjectiles(.1); }
+    missionTick(.1); destroyVehicle(v); cancelDirector();
+    return {gone:!vehicle(id),mission:S.mission,history:S.history.length};
+  });
+  assert(result.gone);assert.equal(result.mission,null);assert.equal(result.history,1);
+});
+test('destroyed stolen mission vehicle fails later steps and safe respawn clears motion/reload', async t => {
+  const page = await game(t); await sandbox(page);
+  const result = await page.evaluate(() => {
+    compileMission({steps:[{type:'steal',dx:100,dy:0},{type:'go',dx:900,dy:0}]},{x:0,y:0});
+    const v=vehicle(S.mission.state.vehicle); S.player.vehicle=v.id;missionTick(.01);v.hp=0;destroyVehicle(v);
+    const failed=S.lastOutcome.startsWith('FAILED'); S.player.reload=1;S.player.hp=1;S.player.invincible=0;S.home={x:180,y:180};keys.KeyW=true;
+    damage(100);if(pendingDefeat)defeat(pendingDefeat);
+    return {failed,reload:S.player.reload,vehicle:S.player.vehicle,hp:S.player.hp,solid:blocked(S.player.x,S.player.y,12),keys:Object.keys(keys).length};
+  });
+  assert(result.failed);assert.equal(result.reload,0);assert.equal(result.vehicle,null);assert.equal(result.hp,100);assert(!result.solid);assert.equal(result.keys,0);
+});
+test('hidden passengers are not run over by their own ride; dead pickups fail the objective', async t => {
+  const page = await game(t); await sandbox(page);
+  const result = await page.evaluate(() => {
+    compileMission({steps:[{type:'escort',dx:600,dy:0}]},{x:0,y:0});
+    const e=S.entities.find(e=>e.id===S.mission.state.passengerId),v=makeVehicle(0,0);e.hidden=true;e.x=v.x;e.y=v.y;v.speed=300;runOver(v,true);
+    const health=e.hp;S.mission=null;compileMission({steps:[{type:'collect',dx:200,dy:0}]},{x:0,y:0});
+    S.entities.find(e=>e.id===S.mission.state.ids[0]).hp=0;missionTick(.01);cancelDirector();
+    return {health,failed:S.lastOutcome.startsWith('FAILED')};
+  });
+  assert.equal(result.health,100);assert(result.failed);
+});
+test('dead civilians expire and replacement spawns stay off camera and outside walls', async t => {
+  const page = await game(t); await sandbox(page);
+  const result = await page.evaluate(() => {
+    pedestrians=[{id:'old',x:0,y:0,hp:0,deadAt:0}];S.elapsed=20;fillTraffic();
+    return {old:pedestrians.some(e=>e.id==='old'),count:pedestrians.length,visible:pedestrians.some(e=>onScreen(e,40)),solid:pedestrians.some(e=>blocked(e.x,e.y,9))};
+  });
+  assert(!result.old);assert(result.count>0);assert(!result.visible);assert(!result.solid);
+});
+test('choice remains pending through pause and save/resume, even away from its marker', async t => {
+  const page = await game(t);
+  const result = await page.evaluate(async () => {
+    playing=false;compileMission({steps:[{type:'choice',dx:0,dy:0,choices:[{label:'Public',cash:0,next:-1},{label:'Private',cash:0,next:-1}]}]},S.player);
+    Object.assign(S.player,activeStep().target);objectiveInteract();const elapsed=S.mission.state.elapsed;
+    showPanel(closeHead('Pause'));const held=radioHold===S.mission.id;playing=true;closePanel();missionTick(10);
+    const frozen=S.mission.state.elapsed===elapsed;await saveGame();const data=JSON.parse(JSON.stringify(S));
+    radioClear();S=data;S.player.x+=1000;closePanel();playing=false;
+    return {held,frozen,valid:validSave(data),restored:radioHold===S.mission.id,buttons:document.querySelectorAll('#radioButtons button').length};
+  });
+  assert(result.held);assert(result.frozen);assert(result.valid);assert(result.restored);assert.equal(result.buttons,2);
+  await page.click('#dialogueDone');assert.equal(await page.evaluate(()=>S.mission),null);
+});
+test('invalid branch inventory, paid-only choices, and malformed saves are rejected', async t => {
+  const page = await game(t);
+  const result = await page.evaluate(() => {
+    const rejected=[];
+    for(const mission of [{steps:[{type:'deliver',item:'missing'}]},{steps:[{type:'choice',choices:[{cash:-100},{cash:-20}]}]},{steps:[{type:'go',next:0}]}]) {try{validateChapter({mission});rejected.push(false)}catch{rejected.push(true)}}
+    const good=validSave(S),bad=JSON.parse(JSON.stringify(S));bad.player.heat=200;
+    const badHeat=validSave(bad);bad.player.heat=0;bad.mission.steps[0].target.x='invalid';
+    return {rejected,good,badHeat,badTarget:validSave(bad)};
+  });
+  assert(result.rejected.every(Boolean));assert(result.good);assert(!result.badHeat);assert(!result.badTarget);
+});
+test('world operations protect occupied vehicles and mission actors; fires warn and expire', async t => {
+  const page = await game(t);await sandbox(page);
+  const result = await page.evaluate(() => {
+    const v=makeVehicle(0,0),e=makeEntity(0,200,'npc','Courier');S.player.vehicle=v.id;
+    applyWorld({worldOps:[{op:'remove',id:v.id},{op:'update',id:e.id,behavior:'follow'}],incidents:[{kind:'fire',dx:700,dy:0,duration:20}]},S.player);
+    const kept=!!vehicle(v.id),behavior=e.behavior,fire=S.incidents[0];S.player.vehicle=null;Object.assign(S.player,{x:fire.x,y:fire.y});tickIncidents(1);const warned=S.player.hp===100;
+    tickIncidents(5);const hurt=S.player.hp<100;tickIncidents(20);
+    return {kept,behavior,warned,hurt,expired:!S.incidents.length};
+  });
+  assert(result.kept);assert.equal(result.behavior,'follow');assert(result.warned);assert(result.hurt);assert(result.expired);
+});
+test('Gemini rate limit falls back to a playable story without leaking the key into URL', async t => {
+  const page = await game(t,{start:false});let requests=0;
+  await page.route('https://generativelanguage.googleapis.com/**',route=>{requests++;assert(!route.request().url().includes('test-key'));return route.fulfill({status:429,contentType:'application/json',body:JSON.stringify({error:{message:'quota'}})});});
+  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.waitForSelector('#dialogueDone');
+  const result=await page.evaluate(()=>({generated:S.generated,mission:!!S.mission,last:S.lastDirector,error:apiError}));
+  assert(result.generated);assert(result.mission);assert.equal(result.last,'local');assert.match(result.error,/quota/i);assert.equal(requests,1);
+});
+test('invalid AI output is repaired before any world changes are applied',async t=>{
+  const page=await game(t,{start:false});let count=0;
+  await page.route('https://generativelanguage.googleapis.com/**',async route=>{
+    count++;const j=count===1?{city:'Must not leak',spawns:[{kind:'vehicle',name:'Invalid plan car'}],mission:{steps:[{type:'deliver',item:'unobtainable'}]}}:{city:'Verified City',mission:{title:'Valid plan',steps:[{type:'go',text:'Go to the pier',dx:400,dy:0}]}};
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify(j)}]},finishReason:'STOP'}]})});
+  });
+  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.waitForSelector('#dialogueDone');
+  assert.equal(count,2);assert.equal(await page.evaluate(()=>S.city),'Verified City');assert.equal(await page.evaluate(()=>S.vehicles.some(v=>v.name==='Invalid plan car')),false);
+});
+
+test('power connections, medicine stock and treatment have persistent real effects', async t => {
+  const page=await game(t);
+  const result=await page.evaluate(()=>{
+    playing=false;cancelDirector();S.mission=null;radioClear();paused=false;
+    const grid=creation('harbor_grid'),clinic=creation('harbor_clinic'),bench=creation('harbor_workshop');
+    const before=creationPowered(clinic),power=S.citySim.power;
+    performCreationAction(bench,bench.actions[0],true);
+    const restored=performCreationAction(grid,grid.actions[0],true),after=creationPowered(clinic);
+    const stock=clinic.actions.find(a=>a.id==='stock');S.inventory.push('Medicine crate');performCreationAction(clinic,stock,true);
+    const stocked=creationPowered(clinic),supplies=S.citySim.supplies;
+    S.player.hp=20;const cash=S.player.cash;performCreationAction(clinic,clinic.actions.find(a=>a.id==='treat'),true);
+    const repeat=performCreationAction(grid,grid.actions[0],true);
+    return {before,after,restored,stocked,state:clinic.state,power:S.citySim.power-power,supplies,hp:S.player.hp,paid:cash-S.player.cash,consumed:!S.inventory.includes('Medicine crate'),repeat,facts:S.facts.length,save:validSave(S)};
+  });
+  assert(!result.before);assert(result.restored);assert(!result.after,'empty cold room is not operational');assert(result.stocked);assert.equal(result.state,'stocked');assert.equal(result.power,18);assert(result.supplies>64);assert.equal(result.hp,100);assert.equal(result.paid,50);assert(result.consumed);assert(!result.repeat);assert(result.facts>=10);assert(result.save);
+});
+
+test('work consumes supplies only on completion and cancels without charging if interrupted',async t=>{
+  const page=await game(t);const result=await page.evaluate(()=>{
+    playing=false;cancelDirector();S.mission=null;radioClear();paused=false;
+    const bench=creation('harbor_workshop'),grid=creation('harbor_grid'),a=grid.actions[0];
+    performCreationAction(bench,bench.actions[0],true);Object.assign(S.player,grid.access);
+    performCreationAction(grid,a);tickWork(2);const progress=S.work.progress;livingSnapshot();const retained=!!S.work;
+    S.player.x+=200;tickWork(1);const cancelled=!S.work&&grid.state==='broken'&&!a.used;
+    Object.assign(S.player,grid.access);performCreationAction(grid,a);for(let i=0;i<301;i++)tickWork(1/60);
+    return {progress,retained,cancelled,done:grid.state==='working',uses:a.uses,work:S.work};
+  });assert.equal(result.progress,2);assert(result.retained);assert(result.cancelled);assert(result.done);assert.equal(result.uses,1);assert.equal(result.work,null);
+});
+
+test('construction rejects cycles, missing items/actions and invalid geometry before mutation',async t=>{
+  const page=await game(t);await sandbox(page);
+  const result=await page.evaluate(()=>{
+    const failures=[];
+    for(const j of [
+      {creations:[{id:'one',links:['two']},{id:'two',links:['one']}],mission:{steps:[{type:'go'}]}},
+      {creations:[{id:'lab',actions:[{id:'test',consume:['Unobtainable sample']}]}],mission:{steps:[{type:'use',creation:'lab',action:'test'}]}},
+      {creations:[{id:'lab',actions:[]}],mission:{steps:[{type:'use',creation:'lab',action:'missing'}]}},
+      {creations:[{id:'lab',parts:[{shape:'polygon',points:[['bad',2]]}]}],mission:{steps:[{type:'go'}]}},
+      {creations:[{id:'lab',links:['does_not_exist']}],mission:{steps:[{type:'go'}]}},
+    ]){try{validateChapter(j);failures.push(false)}catch{failures.push(true)}}
+    return {failures,count:S.creations.length};
+  });assert(result.failures.every(Boolean));assert.equal(result.count,0);
+});
+
+test('new constructions fit their physical bounds, keep roads and access clear across seeds',async t=>{
+  const page=await game(t);await sandbox(page);
+  const result=await page.evaluate(()=>{
+    const errors=[];
+    for(let seed=1;seed<=24;seed++){
+      S=newState();S.seed=seed;blocks.clear();sprites.clear();applyWorld(groundedLocalPlan('chapter'),{x:0,y:0});
+      for(const c of S.creations){
+        if(blockedBuilding(c.x,c.y,Math.hypot(c.w,c.h)/2)||blocked(c.access.x,c.access.y,11))errors.push({seed,id:c.id});
+        if(!blocked(c.x,c.y,5))errors.push({seed,id:c.id,solid:false});
+        const rx=Math.abs(mod(c.x+CELL/2,CELL)-CELL/2),ry=Math.abs(mod(c.y+CELL/2,CELL)-CELL/2);
+        if(rx-c.w/2<=58||ry-c.h/2<=58)errors.push({seed,id:c.id,road:true});
+      }
+    }return errors;
+  });assert.deepEqual(result,[]);
+});
+
+test('180 connected local chapters remain playable and preserve essential infrastructure during cleanup',async t=>{
+  const page=await game(t);await sandbox(page);
+  const result=await page.evaluate(()=>{
+    const jobs=[];S=newState();S.seed=123;playing=false;blocks.clear();paused=false;
+    for(let chapter=0;chapter<180;chapter++){
+      const plan=localPlan('chapter');validateChapter(plan);applyWorld(plan,{x:S.player.x,y:S.player.y});S.chapter++;S.generated=true;compileMission(plan.mission,{x:S.player.x,y:S.player.y});
+      const title=S.mission.title;let guard=0;
+      while(S.mission&&guard++<20){
+        const s=activeStep();S.mission.state.briefing=false;radioClear();paused=false;
+        if(s.type==='steal'){const v=vehicle(S.mission.state.vehicle);S.player.vehicle=v.id;Object.assign(S.player,{x:v.x,y:v.y});missionTick(.1)}
+        else if(s.type==='race'){const v=vehicle(S.player.vehicle)||S.vehicles.find(v=>v.hp>0);if(!v)throw Error('Missing race vehicle');S.player.vehicle=v.id;Object.assign(v,s.target);Object.assign(S.player,s.target);missionTick(.1);}
+        else if(s.type==='destroy'){const v=vehicle(S.mission.state.vehicle);for(let i=0;i<5;i++){bullets.push({x:v.x-40,y:v.y,vx:780,vy:0,life:1,owner:'player',air:false});tickProjectiles(.1)}missionTick(.1);}
+        else if(s.type==='escape'){S.player.heat=0;police=[];missionTick(.1);}
+        else if(s.type==='use'){const c=creation(s.creation),a=c.actions.find(a=>a.id===s.action);Object.assign(S.player,c.access);if(!performCreationAction(c,a,true))throw Error(title+': '+actionBlocked(c,a));}
+        else if(s.type==='inspect'){const c=creation(s.creation);Object.assign(S.player,c.access);inspectCreation(c);}
+        else if(s.type==='choice'){Object.assign(S.player,s.target);objectiveInteract();document.getElementById('dialogueDone').click();}
+        else if(s.type==='escort'){Object.assign(S.player,S.mission.state.pickup);objectiveInteract();Object.assign(S.player,s.target);missionTick(.1);}
+        else if(s.type==='interact'){Object.assign(S.player,s.target);objectiveInteract();document.getElementById('dialogueDone').click();}
+        else{Object.assign(S.player,s.target);objectiveInteract();missionTick(.1);}
+      }
+      if(S.mission)throw Error('Stalled: '+title);cancelDirector();jobs.push(title);S.elapsed+=70;S.player.vehicle=null;S.player.cash=1000;
+    }
+    return {jobs,history:S.history.length,grid:creation('harbor_grid').state,clinic:creation('harbor_clinic').state,broadcast:creation('harbor_radio').actions[0].used,creations:S.creations.length,valid:validSave(S)};
+  });assert.equal(result.jobs.length,180);assert.equal(result.history,40);assert.equal(result.grid,'working');assert.equal(result.clinic,'stocked');assert(result.broadcast);assert(result.creations>12);assert(result.creations<=160);assert(result.valid);
+});
+
+test('economy free roam keeps simulation alive without requesting new chapters or updates',async t=>{
+  const page=await game(t);await sandbox(page);
+  const result=await page.evaluate(()=>{
+    S.freeRoam=true;S.directorMode='ai';key='never-call';S.mission=null;directClock=400;const before=S.elapsed;
+    for(let i=0;i<120;i++)update(1/60);
+    return {requests:S.requests,elapsed:S.elapsed-before,mission:S.mission};
+  });assert.equal(result.requests,0);assert(result.elapsed>1.9);assert.equal(result.mission,null);
+});
+
+test('traffic waits for actual red lights and proceeds on green',async t=>{
+  const page=await game(t);await sandbox(page);
+  const result=await page.evaluate(()=>{
+    S.player.x=-2000;S.player.y=-2000;S.citySim.power=80;
+    const node={x:480,y:0};S.elapsed=16-(hash(1,0,S.seed)%8);
+    const v={id:'signal-test',x:300,y:24,a:0,dir:0,nextNode:node,speed:75,cruise:90,hp:100,length:64,width:32,mass:1,traffic:true,route:[],wait:0,hold:0,stuck:0,mix:0,overtaking:0};traffic=[v];trafficRoute(v);
+    for(let i=0;i<240;i++)trafficTick(1/60);const red=v.x;
+    S.elapsed=1-(hash(1,0,S.seed)%8)+28;for(let i=0;i<120;i++)trafficTick(1/60);
+    return {red,green:v.x};
+  });assert(result.red<410);assert(result.green>result.red+40);
+});
+
+test('new city state survives save/resume and version one sessions migrate',async t=>{
+  const page=await game(t);const result=await page.evaluate(async()=>{
+    playing=false;cancelDirector();S.mission=null;radioClear();S.freeRoam=true;creation('harbor_grid').state='working';S.citySim.trust=73;
+    await saveGame();const saved=JSON.parse(JSON.stringify(savedGame));const v2=validSave(saved);saved.version=1;delete saved.creations;delete saved.citySim;delete saved.facts;
+    const old=validSave(saved);ensureLivingState(saved);return{v2,old,version:saved.version,release:saved.release,trust:savedGame.citySim.trust,grid:savedGame.creations.find(c=>c.id==='harbor_grid').state};
+  });assert(result.v2);assert(result.old);assert.equal(result.version,2);assert.equal(result.release,'2.0.0');assert.equal(result.trust,73);assert.equal(result.grid,'working');
+});
+
+test('failed infrastructure work opens a different backup solution without blocking later chapters',async t=>{
+  const page=await game(t);const result=await page.evaluate(()=>{
+    playing=false;cancelDirector();S.mission=null;S.chapter=2;S.history=[{title:'The Lights We Need',verbs:['use','inspect','use'],outcome:'FAILED'}];S.lastOutcome='FAILED: The Lights We Need';
+    const plan=localPlan('chapter');validateChapter(plan);applyWorld(plan,S.player);compileMission(plan.mission,S.player);
+    const title=S.mission.title;S.mission.state.briefing=false;radioClear();paused=false;const c=creation(activeStep().creation);advance(true,'Inspected the backup supply');
+    performCreationAction(c,c.actions[0],true);const restored=creation('harbor_grid').state;finishMission(true,'Connected the backup supply');cancelDirector();
+    const next=localPlan('chapter');validateChapter(next);return{title,restored,next:next.mission.title,valid:validSave(S)};
+  });assert.equal(result.title,'The Backup Plan');assert.equal(result.restored,'working');assert.notEqual(result.next,'The Lights We Need');assert(result.valid);
+});
+
+test('the validator follows power states and costs through each story branch',async t=>{
+  const page=await game(t);await sandbox(page);const result=await page.evaluate(()=>{
+    const objects=[{id:'supply',state:'broken',actions:[{id:'repair',verb:'repair',state:'working'}]},{id:'radio',links:['supply'],actions:[{id:'broadcast',powered:true}]}];
+    let rejected=false;try{validateChapter({creations:objects,mission:{steps:[{type:'use',creation:'radio',action:'broadcast'}]}})}catch{rejected=true}
+    let valid=false;try{validateChapter({creations:objects,mission:{steps:[{type:'use',creation:'supply',action:'repair'},{type:'use',creation:'radio',action:'broadcast'}]}});valid=true}catch{}
+    let costly=false;try{validateChapter({creations:[{id:'cost',actions:[{id:'a',cost:1200},{id:'b',cost:1200}]}],mission:{steps:[{type:'use',creation:'cost',action:'a'},{type:'use',creation:'cost',action:'b'}]}})}catch{costly=true}
+    return{rejected,valid,costly};
+  });assert(result.rejected);assert(result.valid);assert(result.costly);
+});
+
+test('recurring residents keep identity and schedules after mission completion; the dead stay dead',async t=>{
+  const page=await game(t);const result=await page.evaluate(()=>{
+    playing=false;cancelDirector();releaseMissionActors();S.mission=null;radioClear();paused=false;
+    const mara=S.entities.find(e=>e.name==='Mara Vale'),id=mara.id;
+    compileMission({steps:[{type:'interact',targetName:'Mara Vale',dx:800,dy:0}]},S.player);
+    const reused=S.mission.state.ids[0]===id;finishMission(true,'Talked to Mara');cancelDirector();
+    const remains=S.entities.some(e=>e.id===id&&e.schedule&&!e.mission);mara.hp=0;maintainActors();ensureTownResidents();
+    let blocked=false;try{validateChapter({spawns:[{kind:'npc',name:'Mara Vale'}],mission:{steps:[{type:'go'}]}})}catch{blocked=true}
+    const plan=localPlan('chapter');return{reused,remains,blocked,status:S.people['Mara Vale'].status,alive:S.entities.filter(e=>e.name==='Mara Vale'&&e.hp>0).length,contact:plan.mission.contact};
+  });assert(result.reused);assert(result.remains);assert(result.blocked);assert.equal(result.status,'dead');assert.equal(result.alive,0);assert.notEqual(result.contact,'Mara Vale');
+});
+
+test('an invented lab arrives through the real Gemini contract and its work completes through the UI',async t=>{
+  const page=await game(t,{start:false});let request;
+  await page.route('https://generativelanguage.googleapis.com/**',async route=>{
+    request=route.request().postDataJSON();
+    const plan={city:'Canal City',creations:[{id:'water_lab',name:'Canal sample analyzer',role:'utility',purpose:'Tests water and produces a signed report.',dx:350,dy:200,w:60,h:40,parts:[{shape:'rect',w:90,h:80,fill:'#74a8a0'},{shape:'circle',r:22,fill:'#cbd6ab',motion:'spin'}],actions:[{id:'analyze',label:'Analyze the water sample',verb:'operate',duration:1,once:true,gives:['Signed water report'],city:{safety:3}}]}],mission:{title:'What We Drink',contact:'Water engineer',brief:'Run the sample analyzer.',steps:[{type:'use',creation:'water_lab',action:'analyze',text:'Use the analyzer and complete its test.'}]}};
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify(plan)}]},finishReason:'STOP'}]})});
+  });await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.click('#dialogueDone');
+  await page.evaluate(()=>{Object.assign(S.player,creation('water_lab').access);S.player.invincible=20;});
+  await page.keyboard.press('KeyF');await page.getByRole('button',{name:'Analyze the water sample'}).click();
+  await page.waitForFunction(()=>S.inventory.includes('Signed water report'));
+  assert.equal(await page.evaluate(()=>creation('water_lab').actions[0].uses),1);assert.equal(await page.evaluate(()=>S.history.length),1);
+  assert(request.generationConfig.responseJsonSchema.required.includes('mission'));assert.equal(request.generationConfig.responseMimeType,'application/json');assert.match(request.systemInstruction.parts[0].text,/ARCHITECT/);assert(!JSON.stringify(request).includes('test-key'));
+});
+
+test('Gemini cooldown avoids repeated quota requests while local chapters continue',async t=>{
+  const page=await game(t,{start:false});let requests=0;
+  await page.route('https://generativelanguage.googleapis.com/**',route=>{requests++;return route.fulfill({status:429,headers:{'Retry-After':'120'},contentType:'application/json',body:JSON.stringify({error:{message:'quota'}})})});
+  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.click('#dialogueDone');
+  await page.evaluate(async()=>{playing=false;cancelDirector();S.mission=null;releaseMissionActors();await direct('chapter')});
+  assert.equal(requests,1);assert.equal(await page.evaluate(()=>S.lastDirector),'local');assert.equal(await page.evaluate(()=>!!S.mission),true);
+});
+
+test('rooftop H markers are usable: land, take stairs down, return and take off',async t=>{
+  const page=await game(t);await sandbox(page);const result=await page.evaluate(()=>{
+    const b=getBlock(0,0).buildings[0];b.roof='helipad';b.parts=[{x:b.x,y:b.y,w:b.w,h:b.h}];
+    const v=makeVehicle(0,0,'helicopter');S.player.vehicle=v.id;v.air=true;v.x=b.x+b.w/2;v.y=b.y+b.h/2;Object.assign(S.player,{x:v.x,y:v.y});toggleFlight();
+    const landed=!v.air&&v.rooftop===b.id,groundCars=allGroundCars().includes(v);enterExit();const exited=!S.player.vehicle&&!blocked(S.player.x,S.player.y,11);
+    enterExit();const returned=S.player.vehicle===v.id;toggleFlight();return{landed,groundCars,exited,returned,flying:v.air&&!v.rooftop};
+  });assert(result.landed);assert(!result.groundCars);assert(result.exited);assert(result.returned);assert(result.flying);
+});
+
+test('fire crews travel to incidents and contain them without an AI request',async t=>{
+  const page=await game(t);await sandbox(page);const result=await page.evaluate(()=>{
+    S.incidents=[{id:'test-fire',x:504,y:24,kind:'fire',name:'Test engine fire',radius:55,remaining:110,warning:0}];
+    tickResponders(.1);const response=S.dispatch.length===1;
+    for(let i=0;i<6000&&S.incidents[0].remaining>0;i++)tickResponders(1/60);
+    return{response,contained:S.incidents[0].remaining===0,reported:S.facts.some(f=>f.kind==='response'),requests:S.requests,dispatch:S.dispatch};
+  });assert(result.response);assert(result.contained,JSON.stringify(result));assert(result.reported);assert.equal(result.requests,0);
+});
+
+test('free roam permits real medicine purchases and clinic deliveries without accepting a mission',async t=>{
+  const page=await game(t);const result=await page.evaluate(()=>{
+    playing=false;cancelDirector();releaseMissionActors();S.mission=null;S.freeRoam=true;radioClear();paused=false;
+    const freight=creation('harbor_freight'),clinic=creation('harbor_clinic');const cash=S.player.cash;
+    const bought=performCreationAction(freight,freight.actions[0],true);const duplicate=performCreationAction(freight,freight.actions[0],true);
+    const stocked=performCreationAction(clinic,clinic.actions[0],true);return{bought,duplicate,stocked,paid:cash-S.player.cash,medicine:S.inventory.includes('Medicine crate'),receipt:S.inventory.includes('Clinic delivery receipt'),mission:S.mission};
+  });assert(result.bought);assert(!result.duplicate);assert(result.stocked);assert.equal(result.paid,60);assert(!result.medicine);assert(result.receipt);assert.equal(result.mission,null);
+});
+
+test('ten minutes of autonomous town simulation stays finite, saveable and within population limits',async t=>{
+  const page=await game(t);const result=await page.evaluate(()=>{
+    playing=false;cancelDirector();S.mission=null;releaseMissionActors();radioClear();S.freeRoam=true;S.aiPolicy='economy';paused=false;
+    for(let i=0;i<36000;i++){update(1/60);if(pendingDefeat)defeat(pendingDefeat)}
+    const actors=[S.player,...S.entities,...S.vehicles,...traffic,...pedestrians,...police];
+    return{finite:actors.every(a=>Number.isFinite(a.x)&&Number.isFinite(a.y)),valid:validSave(S),population:pedestrians.length,traffic:traffic.length,entities:S.entities.length,elapsed:S.elapsed,requests:S.requests};
+  });assert(result.finite);assert(result.valid);assert(result.population<=38);assert(result.traffic<=22);assert(result.entities<=150);assert(result.elapsed>=599);assert.equal(result.requests,0);
+});
+
+test('a full construction budget still permits a playable next chapter without changing essential services',async t=>{
+  const page=await game(t);const result=await page.evaluate(()=>{
+    playing=false;cancelDirector();releaseMissionActors();S.mission=null;radioClear();
+    const template=creation('harbor_noticeboard');
+    for(const b of nearbyBlocks(0,0,5).filter(b=>b.park))for(let row=0;row<8;row++)for(let col=0;col<8;col++){
+      if(S.creations.length>=160)break;const q={x:b.x+100+col*38,y:b.y+100+row*38};if(blocked(q.x,q.y,18))continue;
+      S.creations.push({...JSON.parse(JSON.stringify(template)),id:'capacity_'+S.creations.length,...q,w:16,h:16,access:{x:q.x,y:q.y+23},pinned:false,local:false});
+    }
+    const plan=localPlan('chapter');validateChapter(plan);applyWorld(plan,S.player);compileMission(plan.mission,S.player);
+    return{count:S.creations.length,newSites:plan.creations.length,steps:S.mission.steps.length,valid:validSave(S),grid:!!creation('harbor_grid'),requests:S.requests};
+  });assert.equal(result.count,160);assert.equal(result.newSites,0);assert.equal(result.steps,3);assert(result.valid);assert(result.grid);assert.equal(result.requests,0);
+});
