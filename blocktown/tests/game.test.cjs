@@ -164,12 +164,12 @@ test('world operations protect occupied vehicles and mission actors; fires warn 
   });
   assert(result.kept);assert.equal(result.behavior,'follow');assert(result.warned);assert(result.hurt);assert(result.expired);
 });
-test('Gemini rate limit falls back to a playable story without leaking the key into URL', async t => {
+test('Gemini rate limit leaves a playable city and queues retry without imposing an offline story', async t => {
   const page = await game(t,{start:false});let requests=0;
   await page.route('https://generativelanguage.googleapis.com/**',route=>{requests++;assert(!route.request().url().includes('test-key'));return route.fulfill({status:429,contentType:'application/json',body:JSON.stringify({error:{message:'quota'}})});});
-  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.waitForSelector('#dialogueDone');
-  const result=await page.evaluate(()=>({generated:S.generated,mission:!!S.mission,last:S.lastDirector,error:apiError}));
-  assert(result.generated);assert(result.mission);assert.equal(result.last,'local');assert.match(result.error,/quota/i);assert.equal(requests,1);
+  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.waitForFunction(()=>S.directorRetry.pending&&!busy);
+  const result=await page.evaluate(()=>({generated:S.generated,mission:!!S.mission,last:S.lastDirector,error:apiError,story:S.bible,chapter:S.chapter,paused,retry:S.directorRetry,people:S.entities.map(e=>e.name)}));
+  assert(result.generated);assert(!result.mission);assert.equal(result.last,'pending');assert.match(result.error,/quota/i);assert.equal(requests,1);assert.equal(result.story,'');assert.equal(result.chapter,0);assert(!result.paused);assert(result.retry.nextAt>Date.now());assert(!result.people.includes('Mara Vale'));
 });
 test('invalid AI output is repaired before any world changes are applied',async t=>{
   const page=await game(t,{start:false});let count=0;
@@ -293,7 +293,7 @@ test('new city state survives save/resume and version one sessions migrate',asyn
     playing=false;cancelDirector();S.mission=null;radioClear();S.freeRoam=true;creation('harbor_grid').state='working';S.citySim.trust=73;
     await saveGame();const saved=JSON.parse(JSON.stringify(savedGame));const v2=validSave(saved);saved.version=1;delete saved.creations;delete saved.citySim;delete saved.facts;
     const old=validSave(saved);ensureLivingState(saved);return{v2,old,version:saved.version,release:saved.release,trust:savedGame.citySim.trust,grid:savedGame.creations.find(c=>c.id==='harbor_grid').state};
-  });assert(result.v2);assert(result.old);assert.equal(result.version,2);assert.equal(result.release,'2.0.0');assert.equal(result.trust,73);assert.equal(result.grid,'working');
+  });assert(result.v2);assert(result.old);assert.equal(result.version,2);assert.equal(result.release,'2.1.0');assert.equal(result.trust,73);assert.equal(result.grid,'working');
 });
 
 test('failed infrastructure work opens a different backup solution without blocking later chapters',async t=>{
@@ -342,12 +342,12 @@ test('an invented lab arrives through the real Gemini contract and its work comp
   assert(request.generationConfig.responseJsonSchema.required.includes('mission'));assert.equal(request.generationConfig.responseMimeType,'application/json');assert.match(request.systemInstruction.parts[0].text,/ARCHITECT/);assert(!JSON.stringify(request).includes('test-key'));
 });
 
-test('Gemini cooldown avoids repeated quota requests while local chapters continue',async t=>{
+test('Gemini cooldown prevents early retries without creating a replacement chapter',async t=>{
   const page=await game(t,{start:false});let requests=0;
-  await page.route('https://generativelanguage.googleapis.com/**',route=>{requests++;return route.fulfill({status:429,headers:{'Retry-After':'120'},contentType:'application/json',body:JSON.stringify({error:{message:'quota'}})})});
-  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.click('#dialogueDone');
-  await page.evaluate(async()=>{playing=false;cancelDirector();S.mission=null;releaseMissionActors();await direct('chapter')});
-  assert.equal(requests,1);assert.equal(await page.evaluate(()=>S.lastDirector),'local');assert.equal(await page.evaluate(()=>!!S.mission),true);
+  await page.route('https://generativelanguage.googleapis.com/**',route=>{requests++;return route.fulfill({status:429,headers:{'Retry-After':'120','Access-Control-Expose-Headers':'Retry-After'},contentType:'application/json',body:JSON.stringify({error:{message:'quota',details:[{retryDelay:'120s'}]}})})});
+  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.waitForFunction(()=>S.directorRetry.pending&&!busy);
+  await page.evaluate(async()=>{await direct('chapter');directorHeartbeat()});
+  assert.equal(requests,1);assert.equal(await page.evaluate(()=>S.lastDirector),'pending');assert.equal(await page.evaluate(()=>!!S.mission),false);assert(await page.evaluate(()=>S.aiCooldown>Date.now()+110000));
 });
 
 test('rooftop H markers are usable: land, take stairs down, return and take off',async t=>{
@@ -397,4 +397,111 @@ test('a full construction budget still permits a playable next chapter without c
     const plan=localPlan('chapter');validateChapter(plan);applyWorld(plan,S.player);compileMission(plan.mission,S.player);
     return{count:S.creations.length,newSites:plan.creations.length,steps:S.mission.steps.length,valid:validSave(S),grid:!!creation('harbor_grid'),requests:S.requests};
   });assert.equal(result.count,160);assert.equal(result.newSites,0);assert.equal(result.steps,3);assert(result.valid);assert(result.grid);assert.equal(result.requests,0);
+});
+
+function originalStory(name, steps=[{type:'go',text:'Meet the contact at the marked street.',dx:700,dy:480}]){
+  return{city:name+' City',summary:'A newcomer has been asked to help resolve a dispute involving '+name+'. No outcome has happened yet.',saga:{title:name+' Saga',premise:'An independent driver must choose which of two competing residents to trust in '+name+'.',playerRole:'Independent driver',tone:'Curious and grounded',themes:['trust','ambition'],conflict:'Two residents need incompatible things.'},cast:[{name:name+' Contact',role:'Neighborhood organizer',motive:'Keep a promise to a friend.'}],threads:['Who benefits from the disputed agreement?'],mission:{title:name+' Opening',contact:name+' Contact',brief:'Meet me at the marked street. Two people are asking for the same keys, and we need to learn who has a legitimate claim.',reward:800,steps}};
+}
+const jsonAI=(route,plan)=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify(plan)}]},finishReason:'STOP'}]})});
+async function dueRetry(page){await page.evaluate(()=>{S.aiCooldown=0;S.directorRetry.nextAt=0;playing=true;paused=false;directorHeartbeat()})}
+
+test('two new AI games have independent saga identities and an explicit invent-new-story contract',async t=>{
+  const results=[];
+  for(let i=0;i<2;i++){
+    const page=await game(t,{start:false});let payload;
+    await page.route('https://generativelanguage.googleapis.com/**',route=>{payload=JSON.parse(route.request().postDataJSON().contents[0].parts[0].text);return jsonAI(route,originalStory(i?'Glassworks':'Juniper'))});
+    await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.waitForSelector('#dialogueDone');
+    const result=await page.evaluate(()=>({id:S.saga.id,premise:S.saga.premise,origin:S.saga.origin,mission:S.mission.title,city:S.city,cast:S.cast.map(c=>c.name)}));
+    assert.equal(payload.saga.phase,'invent_new_saga');assert.equal(payload.city,null);assert.equal(payload.chapter,0);assert.equal(payload.story,'');assert.equal(payload.cast.length,0);assert(payload.saga.inspiration.lens);assert(!JSON.stringify(payload).includes('Mara Vale'));assert(payload.cityOperatingRules.streetCell===480);assert.equal(result.origin,'ai');assert(!result.cast.includes('Mara Vale'));results.push(result);
+  }
+  assert.notEqual(results[0].id,results[1].id);assert.notEqual(results[0].premise,results[1].premise);assert.notEqual(results[0].mission,results[1].mission);
+});
+
+test('automatic retry uses current city facts and starts the original AI saga after a playable outage',async t=>{
+  const page=await game(t,{start:false}),payloads=[];let requests=0;
+  await page.route('https://generativelanguage.googleapis.com/**',route=>{
+    requests++;payloads.push(JSON.parse(route.request().postDataJSON().contents[0].parts[0].text));
+    return requests===1?route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{message:'Temporary outage'}})}):jsonAI(route,originalStory('Clockmakers'));
+  });
+  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.waitForFunction(()=>S.directorRetry.pending&&!busy);
+  const before=await page.evaluate(()=>{const c=creation('civic_workshop');performCreationAction(c,c.actions[0],true);S.player.x=24;S.player.y=300;return{id:S.saga.id,chapter:S.chapter,story:S.bible,position:{x:S.player.x,y:S.player.y}}});
+  assert.equal(before.chapter,0);assert.equal(before.story,'');assert.equal(requests,1);
+  await dueRetry(page);await page.waitForSelector('#dialogueDone');
+  const result=await page.evaluate(()=>({id:S.saga.id,chapter:S.chapter,mission:S.mission.title,retry:S.directorRetry.pending,inventory:S.inventory,last:S.lastDirector,exported:JSON.stringify(S),remembered:localStorage.getItem('afterlight-key')}));
+  assert.equal(result.id,before.id);assert.equal(result.chapter,1);assert.equal(result.mission,'Clockmakers Opening');assert(!result.retry);assert.equal(result.last,'ai');assert(result.inventory.includes('Tool kit'));assert.equal(payloads[1].saga.id,before.id);assert(payloads[1].player.inventory.includes('Tool kit'));assert(payloads[1].establishedFacts.some(f=>f.kind==='interaction'));assert.deepEqual(payloads[1].position,before.position);assert(!result.exported.includes('test-key'));assert.equal(result.remembered,null);
+});
+
+test('repeated outages back off and keep retrying without creating local chapters',async t=>{
+  const page=await game(t,{start:false});let requests=0;
+  await page.route('https://generativelanguage.googleapis.com/**',route=>{requests++;return requests<3?route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{message:'Still unavailable'}})}):jsonAI(route,originalStory('Festival'))});
+  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.waitForFunction(()=>S.directorRetry.attempts===1&&!busy);
+  const first=await page.evaluate(()=>({id:S.saga.id,delay:S.directorRetry.nextAt-Date.now()}));
+  await dueRetry(page);await page.waitForFunction(()=>S.directorRetry.attempts===2&&!busy);
+  const second=await page.evaluate(()=>({id:S.saga.id,delay:S.directorRetry.nextAt-Date.now(),chapter:S.chapter,mission:S.mission}));
+  assert.equal(second.id,first.id);assert(second.delay>first.delay);assert.equal(second.chapter,0);assert.equal(second.mission,null);
+  await dueRetry(page);await page.waitForSelector('#dialogueDone');assert.equal(requests,3);assert.equal(await page.evaluate(()=>S.saga.id),first.id);
+});
+
+test('pending AI saga and retry deadline survive a real reload without storing the key',async t=>{
+  const page=await game(t,{start:false});let requests=0;
+  await page.route('https://generativelanguage.googleapis.com/**',route=>{requests++;return route.fulfill({status:429,headers:{'Retry-After':'120'},contentType:'application/json',body:JSON.stringify({error:{message:'quota'}})})});
+  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.waitForFunction(()=>S.directorRetry.pending&&!busy);
+  const before=await page.evaluate(async()=>{S.player.cash=1777;await saveGame();return{id:S.saga.id,next:S.directorRetry.nextAt,seed:S.seed}});
+  await page.reload();await page.waitForSelector('#continueBtn');await page.click('#continueBtn');
+  const result=await page.evaluate(()=>({id:S.saga.id,next:S.directorRetry.nextAt,pending:S.directorRetry.pending,seed:S.seed,mode:S.directorMode,chapter:S.chapter,story:S.bible,cash:S.player.cash,paused,keySaved:localStorage.getItem('afterlight-key')}));
+  assert.equal(result.id,before.id);assert.equal(result.seed,before.seed);assert.equal(result.next,before.next);assert(result.pending);assert.equal(result.mode,'ai');assert.equal(result.chapter,0);assert.equal(result.story,'');assert.equal(result.cash,1777);assert(!result.paused);assert.equal(result.keySaved,null);assert.equal(requests,1);
+});
+
+test('resume keeps the AI premise, mission index, inventory and city, then requests a continuation',async t=>{
+  const page=await game(t,{start:false});const payloads=[];
+  const opening=originalStory('Juniper',[{type:'collect',text:'Collect the signed lease.',dx:300,dy:0,item:'Signed lease',targetName:'Lease locker'},{type:'go',text:'Meet the organizer.',dx:900,dy:480},{type:'deliver',text:'Hand over the signed lease.',dx:1000,dy:480,item:'Signed lease',targetName:'Juniper Contact'}]);
+  await page.route('https://generativelanguage.googleapis.com/**',route=>{const payload=JSON.parse(route.request().postDataJSON().contents[0].parts[0].text);payloads.push(payload);return jsonAI(route,payload.chapter?{...originalStory('Contradictory New City'),summary:'The signed lease was delivered. The next chapter follows the same local dispute.'}:opening)});
+  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.click('#dialogueDone');
+  const before=await page.evaluate(async()=>{playing=false;Object.assign(S.player,activeStep().target);objectiveInteract();S.flags.kept_promise=true;await saveGame();return{id:S.saga.id,premise:S.saga.premise,mission:S.mission.id,index:S.mission.index,summary:S.bible}});
+  await page.reload();await page.waitForSelector('#continueBtn');await page.click('#continueBtn');
+  const restored=await page.evaluate(()=>({id:S.saga.id,premise:S.saga.premise,mission:S.mission.id,index:S.mission.index,summary:S.bible,inventory:S.inventory,city:S.city,flag:S.flags.kept_promise}));
+  assert.equal(restored.id,before.id);assert.equal(restored.premise,before.premise);assert.equal(restored.mission,before.mission);assert.equal(restored.index,1);assert.equal(restored.summary,before.summary);assert(restored.inventory.includes('Signed lease'));assert(restored.flag);assert.equal(restored.city,'Juniper City');assert.equal(payloads.length,1);
+  await page.evaluate(async()=>{playing=false;key='test-key';Object.assign(S.player,activeStep().target);missionTick(.1);Object.assign(S.player,activeStep().target);objectiveInteract();cancelDirector();await direct('chapter')});
+  const continued=await page.evaluate(()=>({id:S.saga.id,premise:S.saga.premise,city:S.city,chapter:S.chapter,cast:S.cast.map(c=>c.name)}));
+  assert.equal(payloads[1].saga.phase,'continue_existing_saga');assert.equal(payloads[1].saga.id,before.id);assert.equal(payloads[1].saga.premise,before.premise);assert.match(payloads[1].lastOutcome,/COMPLETED/);assert.equal(continued.id,before.id);assert.equal(continued.premise,before.premise);assert.equal(continued.city,'Juniper City');assert.equal(continued.chapter,2);assert(continued.cast.includes('Juniper Contact'));
+});
+
+test('recovery while a mission is active updates the world without replacing the current story or objective',async t=>{
+  const page=await game(t,{start:false});let count=0;const modes=[];
+  await page.route('https://generativelanguage.googleapis.com/**',route=>{count++;modes.push(JSON.parse(route.request().postDataJSON().contents[0].parts[0].text).mode);if(count===1)return jsonAI(route,originalStory('Night Market'));if(count===2)return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{message:'Outage'}})});return jsonAI(route,{...originalStory('Wrong Replacement'),news:'The night market is still open.'})});
+  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.click('#dialogueDone');
+  const before=await page.evaluate(async()=>{playing=false;const result={saga:S.saga.id,mission:S.mission.id,index:S.mission.index,premise:S.saga.premise,summary:S.bible};await direct('world');return result});
+  assert.equal(await page.evaluate(()=>S.directorRetry.pending),true);await dueRetry(page);await page.waitForFunction(()=>!busy&&!S.directorRetry.pending);
+  const after=await page.evaluate(()=>({saga:S.saga.id,mission:S.mission.id,index:S.mission.index,premise:S.saga.premise,summary:S.bible,city:S.city}));
+  assert.deepEqual(modes,['chapter','world','world']);assert.equal(after.saga,before.saga);assert.equal(after.mission,before.mission);assert.equal(after.index,before.index);assert.equal(after.premise,before.premise);assert.equal(after.summary,before.summary);assert.equal(after.city,'Night Market City');
+});
+
+test('a schema rejection negotiates JSON mode once and retains semantic validation',async t=>{
+  const page=await game(t,{start:false});const requests=[];
+  await page.route('https://generativelanguage.googleapis.com/**',route=>{
+    const body=route.request().postDataJSON();requests.push(body);
+    if(requests.length===1)return route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:{status:'INVALID_ARGUMENT',message:'Request contains an invalid argument.'}})});
+    if(requests.length===2)return jsonAI(route,{city:'Must not apply',mission:{title:'Impossible delivery',steps:[{type:'deliver',item:'Missing parcel'}]}});
+    return jsonAI(route,originalStory('Clock Tower'));
+  });await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.waitForSelector('#dialogueDone');
+  assert.equal(requests.length,3);assert(requests[0].generationConfig.responseJsonSchema);assert(!requests[1].generationConfig.responseJsonSchema);assert(!requests[2].generationConfig.responseJsonSchema);assert(JSON.parse(requests[2].contents[0].parts[0].text).repairInstruction);assert.equal(await page.evaluate(()=>S.city),'Clock Tower City');assert.equal(await page.evaluate(()=>S.aiTransport),'json');
+});
+
+test('the director sees actual ammunition, equipment costs, power effects and the current objective',async t=>{
+  const page=await game(t);const result=await page.evaluate(()=>{
+    playing=false;S.player.ammo=7;S.player.clip=2;S.player.cash=333;
+    const snapshot=contextSnapshot('chapter'),clinic=snapshot.creations.find(c=>c.id==='harbor_clinic'),stock=clinic.actions.find(a=>a.id==='stock');
+    return{ammo:snapshot.player.ammo,clip:snapshot.player.clip,cash:snapshot.player.cash,phase:snapshot.saga.phase,mission:snapshot.currentMission,stock,states:snapshot.capabilities.equipmentStates,parts:snapshot.capabilities.constructionParts};
+  });assert.equal(result.ammo,7);assert.equal(result.clip,2);assert.equal(result.cash,333);assert.equal(result.phase,'continue_existing_saga');assert(result.mission.id);assert.equal(result.stock.verb,'deliver');assert.equal(result.stock.duration,3);assert(result.stock.consume.includes('Medicine crate'));assert.equal(result.stock.state,'stocked');assert.equal(result.stock.city.supplies,16);assert(result.states.includes('broken'));assert(result.parts.includes('polygon'));
+});
+
+test('a delayed response from an abandoned game cannot replace a new saga or queue its retries',async t=>{
+  const page=await game(t,{start:false});let requests=0,release;
+  const held=new Promise(resolve=>release=resolve);t.after(()=>release());
+  await page.route('https://generativelanguage.googleapis.com/**',async route=>{requests++;if(requests===1){await held;await jsonAI(route,originalStory('Old Unwanted Plot')).catch(()=>{});return}return jsonAI(route,originalStory('New Season'))});
+  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.waitForFunction(()=>busy&&S.generated);
+  const oldID=await page.evaluate(()=>S.saga.id);await page.click('#pauseBtn');await page.click('#retireBtn');await page.waitForSelector('#newBtn');await page.click('#newBtn');await page.waitForSelector('#dialogueDone');
+  release();await page.waitForTimeout(100);
+  const result=await page.evaluate(()=>({id:S.saga.id,city:S.city,title:S.mission.title,retry:S.directorRetry.pending,source:S.lastDirector}));
+  assert.notEqual(result.id,oldID);assert.equal(result.city,'New Season City');assert.equal(result.title,'New Season Opening');assert(!result.retry);assert.equal(result.source,'ai');assert.equal(requests,2);
 });

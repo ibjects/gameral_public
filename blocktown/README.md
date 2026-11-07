@@ -1,4 +1,4 @@
-# Blocktown 2.0 — Living City
+# Blocktown 2.1 — Living City
 
 Blocktown is a top-down, AI-directed town with driving, police, recurring residents, working equipment, branching missions and a continuing story. The release is a single self-contained `index.html`; it needs no build step or production JavaScript dependencies.
 
@@ -11,6 +11,18 @@ python3 -m http.server 8000
 ```
 
 Publish `blocktown/index.html` over the previous game file. Keep the existing `icon.png` for browser and share branding. Start **Play local story** to play without an API key. **New story** uses the Gemini model and key entered on the title screen. Existing version 1 saves migrate when continued.
+
+## Story identity and automatic recovery in 2.1
+
+**New story** gives Gemini a fresh saved saga identity, world seed and creative starting direction. The AI chooses the premise, city identity, cast, conflict and opening. The starter town supplies neutral playable services; its infrastructure does not impose the local harbor plot.
+
+**Continue** restores the same saga, premise, city, choices, inventory and exact mission step. Future requests explicitly continue that story from recorded outcomes. Resolved plot threads stay resolved; the director can develop related new arcs without resetting the city.
+
+An AI outage leaves the town playable immediately. It does not install a local chapter or overwrite the current mission. The director keeps retrying with increasing waits, respects provider retry windows, and shows a countdown. Retrying while a mission is active requests a world update rather than replacing the objective. Retry state survives saves and reloads. Requests pause while the game is paused or its tab is hidden, and resume when play resumes. Explicit local story mode remains available separately.
+
+The provider schema retains every gameplay field but avoids the nested array limits that caused live Gemini HTTP 400 rejections. Array, reference, inventory, state, power and branch limits remain enforced by the game. A provider that rejects the structured format gets one JSON-mode compatibility attempt with the same detailed game validation.
+
+The AI receives actual ammunition, cash, equipment costs, work durations, supplies, cooldowns, state changes, power connections, emergencies and mission progress. A failed connection never becomes fictional city history.
 
 ## What changed in 2.0
 
@@ -53,7 +65,7 @@ The director receives actual nearby actors, services, equipment states and conne
 
 The response uses a JSON schema. The client then checks references, inventory along every branch, object states, power dependencies, affordability, forward-only mission edges, artwork bounds and safe placement. Invalid plans get at most one rewrite. Construction applies atomically; a rejected build cannot leave half its changes in the city.
 
-**Economy**, the default, requests chapters only. Routine simulation, traffic, services, emergencies and local conversations run in the browser. **Lively**, available in AI settings, allows occasional world updates and generated conversations. Rate limits impose a cooldown rather than repeated immediate requests. Connection failures continue with local missions.
+**Economy**, the default, requests new chapters and automatic recovery attempts. Routine simulation, traffic, services, emergencies and local conversations run in the browser. **Lively**, available in AI settings, allows occasional world updates and generated conversations. Rate limits impose a cooldown rather than repeated immediate requests. Connection failures preserve the saga and keep retrying while the player explores the town.
 
 The default model is `gemini-3.5-flash-lite`. The title screen also suggests `gemini-3.8-flash`; AI settings can list the models available to a particular key. Model availability and quotas belong to the Google project. The game does not automatically switch to a more expensive model.
 
@@ -132,4 +144,4 @@ To use an already installed Chromium binary, set `BLOCKTOWN_BROWSER` to its exec
 
 The suite covers desktop and touch layouts, keyboard interaction, mission completion and reward idempotency, creation placement across multiple seeds, generated equipment through the API/UI boundary, power and inventory dependencies, interrupted work, failure recovery, persistent residents, rate-limit fallback, save migration, traffic signals, rooftop access, fire response and longer local story/simulation runs.
 
-Live provider generation requires a real player API key. Automated API scenarios use intercepted responses to check the integration and failure behavior reproducibly.
+Live Gemini checks verified distinct fresh stories and a saved saga continuing into chapter two, including a newly authored clock mechanism. The supplied test credential is not embedded in the game or exported saves. Automated failure and retry scenarios use intercepted responses for reproducible checks.

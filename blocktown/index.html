@@ -5,7 +5,7 @@
    <meta charset="utf-8">
    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
    <meta name="theme-color" content="#101619">
-   <title>Blocktown 2.0 · A City Run by AI</title>
+   <title>Blocktown 2.1 · A City Run by AI</title>
    <meta name="title" content="BlockTown - AI Runs the city game">
    <meta name="description"
       content="Play Blocktown free in your browser — an infinite procedural open-world city. Jack cars, run courier gigs, earn heat, and outrun the cops. No downloads, no ads, no accounts.">
@@ -1196,7 +1196,7 @@
          <div id="objective">Your next chapter is taking shape.</div>
          <div id="objectiveMeta"></div>
          <div id="director">Director ready</div>
-         <div id="ticker"></div><button id="retry" hidden>Reconnect director</button>
+         <div id="ticker"></div><button id="retry" hidden>Retry now</button>
       </section>
       <div id="minimapBox"><canvas id="minimap" width="364" height="330"></canvas>
          <div id="minimapCaption"><span id="mapLabel">MERIDIAN</span><span>N ↑</span></div>
@@ -1230,10 +1230,10 @@
       <main id="panel" role="dialog" aria-modal="true" aria-label="Game menu" tabindex="-1"></main>
    </div>
    <div class="credit"><span class="credit-full">By: </span><span class="credit-short">By: </span><a
-         href="https://chaudhrytalha.carrd.co/" target="_blank" rel="noopener noreferrer">Chaudhry</a> · v2.0.0</div>
+         href="https://chaudhrytalha.carrd.co/" target="_blank" rel="noopener noreferrer">Chaudhry</a> · v2.1.0</div>
    <script>
       'use strict';
-      /* Blocktown 2.0 — dependency-free, static-hostable. No eval or generated JavaScript.
+      /* Blocktown 2.1 — dependency-free, static-hostable. No eval or generated JavaScript.
          AI composes validated world/mission data, shape assemblies and SVG/glyph assets; the engine supplies physics.
          Storage: IndexedDB, localStorage fallback, portable JSON export. The key is opt-in local only.
          API: https://ai.google.dev/api/generate-content */
@@ -1319,13 +1319,38 @@
          } catch { return false; }
       }
       function startScreen() {
-         showPanel('<div class="eyebrow">AN AI-DIRECTED OPEN WORLD</div><div class="logoLarge">BLOCK<span>TOWN</span></div><p class="intro">A living city. Your choices. No final chapter.</p><div class="card"><p>Keep the lights on. Follow a lead. Take the money, help a neighbor, or get lost in the streets. Gemini builds working places and connected stories around what happens here.</p><small>v2.0 · working creations · free roam · automatic saves</small></div><label for="apiKey">Your Gemini API key</label><input id="apiKey" type="password" autocomplete="off" placeholder="Paste your key" value="' + esc(key) + '"><div class="row"><a class="shrink" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a Gemini key ↗</a></div><label for="modelName">Gemini model</label><input id="modelName" value="' + esc(model) + '" list="modelOptions"><datalist id="modelOptions"><option>gemini-3.5-flash-lite</option><option>gemini-3.8-flash</option></datalist><label class="check"><input id="remember" type="checkbox" ' + (key ? 'checked' : '') + '> Remember key on this browser</label><small>API usage is charged to your key, subject to Google’s quota. Economy mode uses one request per chapter, plus one rewrite only if a plan is invalid. Routine town life runs locally. Quotas vary by model and project.</small><div class="row">' + (savedGame ? '<button class="primary" id="continueBtn">Continue · chapter ' + savedGame.chapter + '</button>' : '') + '<button class="' + (!savedGame ? 'primary' : '') + '" id="newBtn">New story</button></div><div class="row"><button id="offlineBtn">Play local story · no key</button></div><div class="row"><button class="subtle" id="importBtn">Import session</button><button class="subtle" id="helpBtn">How to play</button></div><input id="importFile" type="file" accept="application/json,.json" hidden><div id="startError" class="error" role="alert"></div>');
+         showPanel('<div class="eyebrow">AN AI-DIRECTED OPEN WORLD</div><div class="logoLarge">BLOCK<span>TOWN</span></div><p class="intro">A living city. Your choices. No final chapter.</p><div class="card"><p>Keep the lights on. Follow a lead. Take the money, help a neighbor, or get lost in the streets. Gemini builds working places and connected stories around what happens here.</p><small>v2.1 · working creations · free roam · automatic saves</small></div><label for="apiKey">Your Gemini API key</label><input id="apiKey" type="password" autocomplete="off" placeholder="Paste your key" value="' + esc(key) + '"><div class="row"><a class="shrink" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a Gemini key ↗</a></div><label for="modelName">Gemini model</label><input id="modelName" value="' + esc(model) + '" list="modelOptions"><datalist id="modelOptions"><option>gemini-3.5-flash-lite</option><option>gemini-3.8-flash</option></datalist><label class="check"><input id="remember" type="checkbox" ' + (credentialRemembered() ? 'checked' : '') + '> Remember key on this browser</label><small>API usage is charged to your key, subject to Google’s quota. Economy mode requests new chapters, with automatic retries during outages and a rewrite if a plan is invalid. The city stays playable while reconnecting. Quotas vary by model and project.</small><div class="row">' + (savedGame ? '<button class="primary" id="continueBtn">Continue · chapter ' + savedGame.chapter + '</button>' : '') + '<button class="' + (!savedGame ? 'primary' : '') + '" id="newBtn">New story</button></div><div class="row"><button id="offlineBtn">Play local story · no key</button></div><div class="row"><button class="subtle" id="importBtn">Import session</button><button class="subtle" id="helpBtn">How to play</button></div><input id="importFile" type="file" accept="application/json,.json" hidden><div id="startError" class="error" role="alert"></div>');
          $('newBtn').onclick = () => launch(false); $('offlineBtn').onclick = () => launch(false, true); if ($('continueBtn')) $('continueBtn').onclick = () => launch(true); $('helpBtn').onclick = () => help(true); $('importBtn').onclick = () => $('importFile').click(); $('importFile').onchange = async e => { try { const f = e.target.files[0]; if (!f) return; if (f.size > 15000000) throw Error('Session file is too large.'); const v = JSON.parse(await f.text()); if (!validSave(v)) throw Error('That is not a compatible Blocktown session.'); savedGame = v; startScreen() } catch (e) { $('startError').textContent = e.message } }
       }
-      async function launch(resume, offline = false) { key = $('apiKey').value.trim(); model = $('modelName').value.trim().replace(/^models\//, ''); if (!key && !offline && !(resume && savedGame?.directorMode === 'local')) { $('startError').textContent = 'Enter a Gemini API key to let the director build your story.'; return } if (!/^[a-zA-Z0-9._-]+$/.test(model)) { $('startError').textContent = 'Enter a valid Gemini model ID.'; return } try { localStorage.setItem('afterlight-model', model); if ($('remember').checked) localStorage.setItem('afterlight-key', key); else localStorage.removeItem('afterlight-key') } catch { } requestAbort?.abort(); epoch++; sessionToken++; radioClear(); S = resume && savedGame ? JSON.parse(JSON.stringify(savedGame)) : newState(); ensureLivingState(S); S.work = null; S.directorMode = offline || !key ? 'local' : 'ai'; S.visitedDistricts ||= {}; S.incidents ||= []; accumulator = 0; pendingDefeat = null; spawnClock = 0; saveClock = 0; directClock = 0; shotCD = 0; blocks.clear(); sprites.clear(); S.assets ||= {}; for (const [id, a] of Object.entries(S.assets)) loadAsset(id, a); traffic = []; pedestrians = []; police = []; bullets = []; particles = []; cam = { x: S.player.x, y: S.player.y, z: 1 }; S.player.invincible = 4; for (const v of S.vehicles) { v.length ??= 64; v.width ??= 34; v.mass ??= 1; v.kx = 0; v.ky = 0; v.spin = 0; v.jolt = 0 } S.thread ??= []; S.notoriety ??= 0; S.nemesis ??= null; S.teaser ??= ''; S.player.unseen ??= 0; S.player.face ??= S.player.a || 0; S.player.aim ??= S.player.a || 0; delete S.player.hidden; S.vehicles = S.vehicles.filter(v => !v.roadblock); decals = []; floaters = []; chopper = null; shake = 0; tickerLast = ''; migrateVehiclePositions(); solveVehicleContacts(0); busy = false; apiError = ''; playing = true; $('hud').style.display = 'block'; if (resume && S.generated) { closePanel(); if (S.mission?.state?.briefing) briefing(); toast('Welcome back. The city remembers.'); if (!S.mission) direct('chapter'); return } showPanel('<div class="eyebrow">ESTABLISHING YOUR STORY</div><h2>The city is waking up.</h2><p class="muted">Gemini is choosing its districts, people, and your first job. Usually 15–60 seconds.</p><div id="loadingLine"></div><div id="loadError" class="error"></div><div class="row"><button id="cancelStart">Back</button></div>'); $('cancelStart').onclick = () => { epoch++; requestAbort?.abort(); busy = false; playing = false; $('hud').style.display = 'none'; startScreen() }; await direct('chapter', true) }
-      function help(fromStart = false) { showPanel((fromStart ? '<h2>Own your next move.</h2>' : closeHead('Own your next move.')) + '<div class="helpgrid"><div class="card"><h3>On foot</h3><p>C opens city services and free roam. Q inspects nearby equipment, G sounds the vehicle horn, and Z holsters your weapon.</p><p>WASD / arrows to move. Shift to sprint. Aim with the mouse, click to fire. Space auto-aims at the nearest hostile. R reloads.</p><p>E enters a nearby vehicle. F talks, collects, shops, buys, and uses mission targets.</p></div><div class="card"><h3>Behind the wheel</h3><p>W accelerates. S brakes, then reverses. A / D steer. Space is the handbrake, or fires if the AI created an armed vehicle. E exits when slow.</p><p>In a helicopter or flying custom vehicle, H takes off / lands. Use WASD to fly. Land on a clear patch of road or center over an H-marked rooftop helipad. At a rooftop, E takes the stairs to street level; use E at that building’s entrance to return.</p></div><div class="card"><h3>A city with consequences</h3><p>Crimes bring police. Break line of sight and keep your distance to lose heat. Stand still beside police to surrender.</p><p>A knockdown costs money and one life. The third is WASTED: you restart at your safehouse, keep your story and property, and lose 25% of your cash.</p></div><div class="card"><h3>Build a life</h3><p>Properties earn income every two minutes of active play. Owned doors let you recover, repair, and set a safehouse. Clinics heal; supply stores replenish ammo.</p><p>Gold markers are objectives. Cyan is a contact or shop. Green is owned property. Journal keeps the story and your choices.</p></div><div class="card"><h3>A city that watches</h3><p>People on the street see what you do. A witness will call it in, drivers brake and lean on the horn, and crowds scatter from a drawn gun.</p><p>Press <kbd>T</kbd> for the thread: one line per thing you did, in order. At three stars the police set roadblocks; at four a spotter finds you from the air.</p></div></div><div class="card"><h3>The director</h3><p>Gemini writes connected chapters, factions, city blocks, named characters, branching choices, world events and custom shape assemblies, SVG and glyph sprites. Creations have working controls, inventory requirements, repair time, power connections and persistent state. It can specify building footprints and roof designs, vehicle body dimensions, and moving characters or devices with usable actions. Its creations use the game’s supported physics and objective types. It cannot invent an unlimited new engine mechanic from a picture.</p><p>Every chapter has an exit, failure consequences, and a new chapter. If the API is unavailable a local story keeps missions playable. Reconnect in mission details or change your model/key in Settings. Local play is also available from the start menu. Messages arrive in a radio card while you keep playing. A pending mission conversation holds its objective timer. Explicit pause, map and management menus pause the game.</p></div><p class="muted">Touch: left stick moves / steers; right buttons fire, interact, enter and fly. Firing auto-aims at hostiles. On foot, ammo reloads automatically when empty.</p><div class="row"><button class="primary" id="helpBack">' + (fromStart ? 'Back' : 'Return to city') + '</button></div>', true); $('helpBack').onclick = fromStart ? startScreen : closePanel; bindClose() }
+      async function launch(resume, offline = false) {
+         key = $('apiKey').value.trim(); model = $('modelName').value.trim().replace(/^models\//, '');
+         if (!key && !offline && !resume) { $('startError').textContent = 'Enter a Gemini API key so the AI can choose your story.'; return; }
+         if (!/^[a-zA-Z0-9._-]+$/.test(model)) { $('startError').textContent = 'Enter a valid Gemini model ID.'; return; }
+         try { localStorage.setItem('afterlight-model', model); if ($('remember').checked) localStorage.setItem('afterlight-key', key); else localStorage.removeItem('afterlight-key'); } catch {}
+         requestAbort?.abort(); epoch++; sessionToken++; radioClear();
+         S = resume && savedGame ? JSON.parse(JSON.stringify(savedGame)) : newState(); ensureLivingState(S); S.work = null;
+         S.directorMode = offline ? 'local' : resume ? key ? 'ai' : S.directorMode : 'ai';
+         S.visitedDistricts ||= {}; S.incidents ||= []; accumulator = 0; pendingDefeat = null; spawnClock = 0; saveClock = 0; directClock = 0; shotCD = 0;
+         blocks.clear(); sprites.clear(); S.assets ||= {}; for (const [id, a] of Object.entries(S.assets)) loadAsset(id, a);
+         traffic = []; pedestrians = []; police = []; bullets = []; particles = []; cam = { x: S.player.x, y: S.player.y, z: 1 }; S.player.invincible = 4;
+         for (const v of S.vehicles) { v.length ??= 64; v.width ??= 34; v.mass ??= 1; v.kx = 0; v.ky = 0; v.spin = 0; v.jolt = 0; }
+         S.thread ??= []; S.notoriety ??= 0; S.nemesis ??= null; S.teaser ??= ''; S.player.unseen ??= 0; S.player.face ??= S.player.a || 0; S.player.aim ??= S.player.a || 0; delete S.player.hidden;
+         S.vehicles = S.vehicles.filter(v => !v.roadblock); decals = []; floaters = []; chopper = null; shake = 0; tickerLast = '';
+         migrateVehiclePositions(); solveVehicleContacts(0); busy = false; apiError = S.directorRetry.pending ? S.directorRetry.lastError : ''; playing = true; $('hud').style.display = 'block';
+         if (resume && S.generated) {
+            closePanel(); if (S.mission?.state?.briefing) briefing();
+            toast('Welcome back. Your city, choices and current chapter are preserved.');
+            if (S.directorMode === 'ai' && !key) { apiError = 'Add your key in AI settings to reconnect. Your story remains saved.'; updateUI(); }
+            else if (!S.mission && !S.freeRoam) requestNextChapter();
+            return;
+         }
+         if (S.directorMode === 'ai') { startPlayableAIWorld(); await direct('chapter', true); return; }
+         showPanel('<div class="eyebrow">LOCAL STORY</div><h2>The neighborhood radio is waking up.</h2><div id="loadingLine"></div><div id="loadError" class="error"></div>');
+         await direct('chapter', true);
+      }
+      function help(fromStart = false) { showPanel((fromStart ? '<h2>Own your next move.</h2>' : closeHead('Own your next move.')) + '<div class="helpgrid"><div class="card"><h3>On foot</h3><p>C opens city services and free roam. Q inspects nearby equipment, G sounds the vehicle horn, and Z holsters your weapon.</p><p>WASD / arrows to move. Shift to sprint. Aim with the mouse, click to fire. Space auto-aims at the nearest hostile. R reloads.</p><p>E enters a nearby vehicle. F talks, collects, shops, buys, and uses mission targets.</p></div><div class="card"><h3>Behind the wheel</h3><p>W accelerates. S brakes, then reverses. A / D steer. Space is the handbrake, or fires if the AI created an armed vehicle. E exits when slow.</p><p>In a helicopter or flying custom vehicle, H takes off / lands. Use WASD to fly. Land on a clear patch of road or center over an H-marked rooftop helipad. At a rooftop, E takes the stairs to street level; use E at that building’s entrance to return.</p></div><div class="card"><h3>A city with consequences</h3><p>Crimes bring police. Break line of sight and keep your distance to lose heat. Stand still beside police to surrender.</p><p>A knockdown costs money and one life. The third is WASTED: you restart at your safehouse, keep your story and property, and lose 25% of your cash.</p></div><div class="card"><h3>Build a life</h3><p>Properties earn income every two minutes of active play. Owned doors let you recover, repair, and set a safehouse. Clinics heal; supply stores replenish ammo.</p><p>Gold markers are objectives. Cyan is a contact or shop. Green is owned property. Journal keeps the story and your choices.</p></div><div class="card"><h3>A city that watches</h3><p>People on the street see what you do. A witness will call it in, drivers brake and lean on the horn, and crowds scatter from a drawn gun.</p><p>Press <kbd>T</kbd> for the thread: one line per thing you did, in order. At three stars the police set roadblocks; at four a spotter finds you from the air.</p></div></div><div class="card"><h3>The director</h3><p>Gemini writes connected chapters, factions, city blocks, named characters, branching choices, world events and custom shape assemblies, SVG and glyph sprites. Creations have working controls, inventory requirements, repair time, power connections and persistent state. It can specify building footprints and roof designs, vehicle body dimensions, and moving characters or devices with usable actions. Its creations use the game’s supported physics and objective types. It cannot invent an unlimited new engine mechanic from a picture.</p><p>Every chapter has an exit, failure consequences, and a new chapter. Every New story lets the AI choose an original premise and cast. Continue preserves the same story, choices and current objective. If the API is unavailable, the town stays open and the AI retries automatically with increasing waits. The countdown appears in mission details. A connection failure never replaces your story with the local opening. Explicit local play is available from the start menu. Messages arrive in a radio card while you keep playing. A pending mission conversation holds its objective timer. Explicit pause, map and management menus pause the game.</p></div><p class="muted">Touch: left stick moves / steers; right buttons fire, interact, enter and fly. Firing auto-aims at hostiles. On foot, ammo reloads automatically when empty.</p><div class="row"><button class="primary" id="helpBack">' + (fromStart ? 'Back' : 'Return to city') + '</button></div>', true); $('helpBack').onclick = fromStart ? startScreen : closePanel; bindClose() }
       function pauseMenu() { saveGame(); showPanel(closeHead('Your city, on hold.') + '<div class="card"><div class="eyebrow">' + esc(S.city) + '</div><h3>Chapter ' + S.chapter + ' · ' + esc(S.mission?.title || 'Between chapters') + '</h3><p>' + cash(S.player.cash) + ' · ' + Object.keys(S.properties).length + ' properties · ' + Math.floor(S.elapsed / 60) + ' minutes played</p><small>' + S.requests + ' AI requests · ' + S.tokens.toLocaleString() + ' API tokens reported</small></div><div class="row"><button class="primary" id="resumeBtn">Resume</button><button id="saveBtn">Save now</button></div><div class="row"><button id="exportBtn">Export session</button><button id="settingsBtn">AI settings</button></div><div class="row"><button id="helpBtn">Controls & rules</button><button id="retireBtn">Title screen</button></div>' + (S.mission ? '<div class="divider"></div><button id="abandonBtn">Abandon current job</button><p class="muted" style="margin-top:8px">Records the failure. The next chapter reacts to it.</p>' : '')); bindClose(); $('resumeBtn').onclick = closePanel; $('saveBtn').onclick = () => saveGame(false); $('exportBtn').onclick = exportSave; $('settingsBtn').onclick = settings; $('helpBtn').onclick = () => help(); $('retireBtn').onclick = async () => { await saveGame(); epoch++; requestAbort?.abort(); busy = false; playing = false; $('hud').style.display = 'none'; startScreen() }; if ($('abandonBtn')) $('abandonBtn').onclick = () => { closePanel(); finishMission(false, 'Player abandoned the job voluntarily.') } }
-      function settings() { showPanel(closeHead('Director settings') + '<label for="setKey">Gemini API key</label><input id="setKey" type="password" value="' + esc(key) + '"><label for="setModel">Model ID</label><input id="setModel" value="' + esc(model) + '"><label class="check"><input type="checkbox" id="setRemember">Remember key on this browser</label><label class="check"><input type="checkbox" id="setMute" ' + (muted ? 'checked' : '') + '>Mute sound</label><label for="aiPolicy">API request budget</label><select id="aiPolicy"><option value="economy">Economy · chapters only</option><option value="lively">Lively · occasional world updates</option></select><p class="muted">Updates take effect on the next request. An invalid mission gets one rewrite; a failed request does not overwrite your world.</p><div class="error">' + esc(apiError) + '</div><div class="row"><button class="primary" id="applySettings">Apply</button><button id="listModels">Find available models</button></div><div id="modelResults" class="muted"></div>'); bindClose(); $('aiPolicy').value = S.aiPolicy; $('applySettings').onclick = () => { const k = $('setKey').value.trim(), m = $('setModel').value.trim().replace(/^models\//, ''); if ((S.directorMode !== 'local' && !k) || !/^[\w.-]+$/.test(m)) { toast('Enter a key and valid model ID.'); return } cancelDirector(); S.aiPolicy = $('aiPolicy').value; if (key !== k || model !== m) S.aiCooldown = 0; key = k; model = m; S.directorMode = k ? 'ai' : 'local'; muted = $('setMute').checked; try { localStorage.setItem('afterlight-model', model); localStorage.setItem('afterlight-muted', String(muted)); if ($('setRemember').checked) localStorage.setItem('afterlight-key', key); else localStorage.removeItem('afterlight-key') } catch { } apiError = ''; closePanel(); toast('Director settings updated.') }; $('listModels').onclick = async () => { const k = $('setKey').value.trim(); $('modelResults').textContent = 'Loading models…'; try { const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { headers: { 'x-goog-api-key': k }, signal: AbortSignal.timeout(20000) }); const j = await r.json(); if (!r.ok) throw Error(j.error?.message || r.status); $('modelResults').textContent = (j.models || []).filter(v => v.supportedGenerationMethods?.includes('generateContent')).map(v => v.name.replace('models/', '')).join(' · ') } catch (e) { if ($('modelResults')) $('modelResults').textContent = e.message } } }
+      function settings() { showPanel(closeHead('Director settings') + '<label for="setKey">Gemini API key</label><input id="setKey" type="password" value="' + esc(key) + '"><label for="setModel">Model ID</label><input id="setModel" value="' + esc(model) + '"><label class="check"><input type="checkbox" id="setRemember">Remember key on this browser</label><label class="check"><input type="checkbox" id="setMute" ' + (muted ? 'checked' : '') + '>Mute sound</label><label for="aiPolicy">API request budget</label><select id="aiPolicy"><option value="economy">Economy · chapters only</option><option value="lively">Lively · occasional world updates</option></select><p class="muted">Updates take effect on the next request. An invalid mission gets one rewrite; a failed request does not overwrite your world.</p><div class="error">' + esc(apiError) + '</div><div class="row"><button class="primary" id="applySettings">Apply</button><button id="listModels">Find available models</button></div><div id="modelResults" class="muted"></div>'); bindClose(); $('aiPolicy').value = S.aiPolicy; $('applySettings').onclick = () => { const k = $('setKey').value.trim(), m = $('setModel').value.trim().replace(/^models\//, ''); if ((S.directorMode !== 'local' && !k) || !/^[\w.-]+$/.test(m)) { toast('Enter a key and valid model ID.'); return } cancelDirector(); S.aiPolicy = $('aiPolicy').value; if (key !== k || model !== m) { S.aiTransport = 'schema'; clearDirectorRetry(); S.directorRetry.pending = !!k; S.directorRetry.nextAt = 0; } key = k; model = m; S.directorMode = k ? 'ai' : 'local'; muted = $('setMute').checked; try { localStorage.setItem('afterlight-model', model); localStorage.setItem('afterlight-muted', String(muted)); if ($('setRemember').checked) localStorage.setItem('afterlight-key', key); else localStorage.removeItem('afterlight-key') } catch { } apiError = ''; closePanel(); toast('Director settings updated.') }; $('listModels').onclick = async () => { const k = $('setKey').value.trim(); $('modelResults').textContent = 'Loading models…'; try { const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { headers: { 'x-goog-api-key': k }, signal: AbortSignal.timeout(20000) }); const j = await r.json(); if (!r.ok) throw Error(j.error?.message || r.status); $('modelResults').textContent = (j.models || []).filter(v => v.supportedGenerationMethods?.includes('generateContent')).map(v => v.name.replace('models/', '')).join(' · ') } catch (e) { if ($('modelResults')) $('modelResults').textContent = e.message } } }
       function journal() { showPanel(closeHead('The story so far') + '<div class="eyebrow">' + esc(S.city) + ' · CHAPTER ' + S.chapter + '</div><p>' + esc(S.bible || 'Your story is just beginning.') + '</p><div class="card"><h3>Loose ends</h3><p>' + esc(S.threads.join(' • ') || 'No loose ends yet.') + '</p><h3>In your pocket</h3><p>' + esc(S.inventory.join(', ') || 'Nothing yet.') + '</p><h3>Reputation</h3><p>' + esc(Object.entries(S.reputation).map(([k, v]) => k + ': ' + v).join(' · ') || 'Unknown in this city.') + '</p></div>' + S.journal.slice().reverse().map(l => '<div class="logline"><small>CH ' + l.chapter + ' · ' + Math.floor(l.time / 60) + 'm · ' + esc(l.type) + '</small>' + esc(l.text) + '</div>').join(''), true); bindClose() }
       // ---- World: endless deterministic street skeleton, AI district parcels and identities. ----
       function districtKey(x, y) { return Math.floor(x / DISTRICT) + ',' + Math.floor(y / DISTRICT) }
@@ -1376,7 +1401,7 @@
       function citySnapshot() {
          const p = S.player, describe = e => ({ id: e.id, name: e.name || 'City vehicle', kind: e.kind, x: Math.round(e.x), y: Math.round(e.y), hp: Math.round(e.hp), asset: e.asset, behavior: e.behavior, mission: !!e.mission, owned: !!e.owned, activity: e.activity, workplace: e.schedule?.work, airborne: !!e.air });
          return {
-            capabilities: { objectives: TYPES, vehicles: ['car', 'helicopter', 'hover'], actions: ['heal', 'repair', 'ammo', 'coolHeat', 'giveItem', 'vehicle'], worldOps: ['update', 'remove'], incidents: ['fire', 'festival'] },
+            capabilities: { objectives: TYPES, vehicles: ['car', 'helicopter', 'hover'], actions: ['heal', 'repair', 'ammo', 'coolHeat', 'giveItem', 'vehicle'], equipmentVerbs: ['inspect', 'repair', 'switch', 'collect', 'deliver', 'operate', 'refuel'], equipmentStates: CREATION_STATES, constructionParts: PART_SHAPES, worldOps: ['update', 'remove'], incidents: ['fire', 'festival'] },
             nearbyActors: [...S.entities, ...S.vehicles].sort((a, b) => dist(a, p) - dist(b, p)).slice(0, 32).map(describe),
             nearbyServices: nearbyBlocks(p.x, p.y, 1).flatMap(b => b.buildings).filter(b => b.kind !== 'property' || S.properties[b.id]).slice(0, 12).map(b => ({ name: b.name, kind: b.kind, door: b.door, owned: !!S.properties[b.id] })),
             incidents: S.incidents || [], weather: S.weather, timeOfDay: Math.round(S.time),
@@ -1427,7 +1452,7 @@
          }
       }
       // ---- Gemini contract and chapter compiler. Every objective has a concrete trigger. ----
-      function contextSnapshot(mode) { const p = S.player; return { mode, ...citySnapshot(), ...livingSnapshot(), city: S.city, chapter: S.chapter, position: { x: Math.round(p.x), y: Math.round(p.y) }, currentDistrict: districtKey(p.x, p.y), knownDistricts: Object.entries(S.districts).slice(-25).map(([id, d]) => ({ id, name: d.name })), story: S.bible, cast: S.cast, threads: S.threads, lastOutcome: S.lastOutcome, previousMissions: S.history.slice(-12), player: { cash: Math.round(p.cash), hp: p.hp, lives: p.lives, heat: p.heat, inventory: S.inventory, properties: S.properties, flags: S.flags, reputation: S.reputation, vehicle: vehicle(p.vehicle)?.name }, recentEvents: S.events.slice(-24), thread: (S.thread || []).slice(mode === 'recap' ? -140 : -16).map(b => b.line), nemesis: S.nemesis, notoriety: Math.round(S.notoriety || 0), currentMission: S.mission ? { title: S.mission.title, step: S.mission.steps[S.mission.index]?.text } : null, assets: Object.entries(S.assets).map(([id, a]) => ({ id, name: a.name, physics: a.physics, length: a.length, width: a.width, armed: a.armed, behavior: a.behavior })).slice(-30) } }
+      function contextSnapshot(mode) { const p = S.player; return { mode, ...citySnapshot(), ...livingSnapshot(), ...sagaSnapshot(mode), city: S.saga.established ? S.city : null, chapter: S.chapter, position: { x: Math.round(p.x), y: Math.round(p.y) }, currentDistrict: districtKey(p.x, p.y), knownDistricts: Object.entries(S.districts).slice(-25).map(([id, d]) => ({ id, name: d.name })), story: S.bible, cast: S.cast, threads: S.threads, lastOutcome: S.lastOutcome, previousMissions: S.history.slice(-12), player: { cash: Math.round(p.cash), hp: p.hp, lives: p.lives, heat: p.heat, ammo: p.ammo, clip: p.clip, holstered: p.holstered, inventory: S.inventory, properties: S.properties, flags: S.flags, reputation: S.reputation, vehicle: vehicle(p.vehicle)?.name }, recentEvents: S.events.slice(-24), thread: (S.thread || []).slice(mode === 'recap' ? -140 : -16).map(b => b.line), nemesis: S.nemesis, notoriety: Math.round(S.notoriety || 0), assets: Object.entries(S.assets).map(([id, a]) => ({ id, name: a.name, physics: a.physics, length: a.length, width: a.width, armed: a.armed, behavior: a.behavior })).slice(-30) } }
       async function askGemini(payload) { return livingAskGemini(payload); }
       function validateChapter(j) {
          validateWorld(j);
@@ -1469,65 +1494,53 @@
          return { city: 'Port Meridian', summary: 'Mara Vale and Dr. Imani Reed are uncovering a scheme to empty the harbor neighborhoods. The player chooses who to trust. Latest outcome: ' + S.lastOutcome, cast: [{ name: 'Mara Vale', role: 'Radio mechanic', motive: 'Keep the neighborhoods alive.' }, { name: 'Dr. Imani Reed', role: 'Clinic doctor', motive: 'Protect the witnesses.' }], threads: ['Who ordered the harbor clearances?', S.flags.public_signal ? 'Protect the public inquiry.' : 'Decide who can be trusted with the evidence.'], news: 'Harbor residents await the next broadcast.', districts: [{ dx: 0, dy: 0, name: 'Lantern Harbor', glyphmap: ['BPSH', 'GSBP', 'PBWB', 'BSPB'], names: ['Lantern Clinic', 'Anchor House', 'Dockside Supply', 'Signal Works'] }], mission };
       }
       async function direct(mode = 'chapter', initial = false, extra = null) {
-         if (busy || !S) return;
-         busy = true; apiError = ''; const token = epoch, origin = { x: S.player.x, y: S.player.y }, payload = contextSnapshot(mode);
-         if (extra) payload.conversation = extra;
+         if (busy || !S || (mode === 'chapter' && S.mission)) return;
+         if (S.directorMode === 'ai' && (!key || Date.now() < S.aiCooldown || S.directorRetry.pending && Date.now() < S.directorRetry.nextAt)) return;
+         busy = true;
+         const token = epoch, sagaID = S.saga.id, chapter = S.chapter, origin = { x: S.player.x, y: S.player.y };
+         let payload = contextSnapshot(mode); if (extra) payload.conversation = extra;
+         updateUI();
          try {
             let j;
-            if (S.directorMode === 'local' || !key) j = localPlan(mode, extra);
+            if (S.directorMode === 'local') j = localPlan(mode, extra);
             else {
-               try {
-                  j = await askGemini(payload); if (token !== epoch) return;
-                  try { if (mode === 'chapter') validateChapter(j); else validateWorld(j); }
-                  catch (error) {
-                     payload.repairInstruction = 'Repair this rejected plan: ' + error.message + '. Preserve the story, use supported capabilities, and return a complete valid response.';
-                     payload.rejectedPlan = j; j = await askGemini(payload); if (token !== epoch) return;
-                  }
-                  if (mode === 'chapter') validateChapter(j); else validateWorld(j);
-                  S.lastDirector = 'ai';
-               } catch (error) {
-                  if (token !== epoch) return;
-                  apiError = txt(error.message, 600); log('Director connection', apiError);
-                  j = localPlan(mode, extra); S.lastDirector = 'local';
-                  toast('Connection interrupted. The local storyteller is keeping the city moving.');
+               j = await askGemini(payload); if (token !== epoch || S.saga.id !== sagaID) return;
+               try { if (mode === 'chapter') validateChapter(j); else validateWorld(j); }
+               catch (error) {
+                  payload = { ...contextSnapshot(mode), ...(extra ? { conversation: extra } : {}), repairInstruction: 'Repair this plan against CURRENT city state: ' + error.message + '. Keep the same saga and invent no unsupported mechanic. Return the complete valid response.', rejectedPlan: j };
+                  j = await askGemini(payload); if (token !== epoch || S.saga.id !== sagaID) return;
                }
             }
-            if (token !== epoch) return;
+            if (token !== epoch || S.saga.id !== sagaID) return;
+            if (mode === 'chapter') { if (S.chapter !== chapter || S.mission) return; validateChapter(j); } else validateWorld(j);
             if (mode === 'recap') {
-               if (Array.isArray(j.beats) && j.beats.length === payload.thread.length) {
-                  const start = Math.max(0, S.thread.length - j.beats.length);
-                  j.beats.forEach((line, i) => { S.thread[start + i].line = txt(line, 170); });
-               }
-               S.teaser = txt(j.teaser, 240); saveGame(); return;
+               if (Array.isArray(j.beats) && j.beats.length === payload.thread.length) { const start = Math.max(0, S.thread.length - j.beats.length); j.beats.forEach((line, i) => S.thread[start + i].line = txt(line, 170)); }
+               S.teaser = txt(j.teaser, 240);
+            } else if (mode === 'dialogue') {
+               const line = txt(j.dialogue || extra?.opening || 'Talk again after the next job.', 1600);
+               log('Conversation', txt(extra?.name, 60) + ': ' + line); if (radioName === extra?.name && $('conversationText')) $('conversationText').textContent = line;
+            } else {
+               applyWorld(j, origin);
+               if (mode === 'chapter') {
+                  commitSaga(j, origin);
+                  if (initial && !paused) banner(S.city, 'Your own story starts here.');
+                  else toast('New chapter: ' + S.mission.title);
+                  if (S.directorMode === 'local' && initial) closePanel();
+                  briefing();
+               } else toast('City radio: ' + S.worldNews);
             }
-            if (mode === 'dialogue') {
-               const line = txt(j.dialogue || 'Check in again after the next job.', 1600); log('Conversation', extra.name + ': ' + line);
-               if (radioName === extra.name) $('conversationText').textContent = line; return;
+            S.lastDirector = S.directorMode === 'ai' ? 'ai' : 'local';
+            clearDirectorRetry(); saveGame();
+         } catch (error) {
+            if (token !== epoch || S.saga.id !== sagaID) return;
+            if (S.directorMode === 'ai') {
+               queueDirectorRetry(error, mode);
+               toast(S.saga.established ? 'Your story is preserved. The AI will reconnect automatically; keep exploring.' : 'The city is playable. The AI is still choosing your story and will retry automatically.');
+            } else {
+               apiError = txt(error.message, 600); log('Local director', apiError);
+               if (initial && $('loadError')) $('loadError').textContent = apiError;
             }
-            if (mode === 'chapter') validateChapter(j);
-            try { applyWorld(j, origin); }
-            catch (buildError) {
-               apiError = 'Construction plan could not be placed safely: ' + txt(buildError.message, 220);
-               log('Director connection', apiError); j = localPlan(mode, extra);
-               if (mode === 'chapter') validateChapter(j); applyWorld(j, origin); S.lastDirector = 'local';
-               toast('A safe local plan is keeping the city moving.');
-            }
-            if (mode === 'chapter') {
-               S.bible = txt(j.summary || S.bible, 7000); S.cast = Array.isArray(j.cast) ? j.cast.slice(0, 12).map(c => ({ name: txt(c.name, 60), role: txt(c.role, 150), motive: txt(c.motive, 250) })) : S.cast;
-               S.threads = Array.isArray(j.threads) ? j.threads.slice(0, 8).map(t => txt(t, 350)) : S.threads; S.chapter++;
-               if (j.nemesis?.name) setNemesis(j.nemesis.name, j.nemesis.why, j.nemesis.taunt);
-               compileMission(j.mission, origin); beat('Chapter ' + S.chapter + ' opened: ' + S.mission.title + '.', 'chapter');
-               S.generated = true; log('Briefing', S.mission.contact + ': ' + S.mission.brief);
-               if (initial) { closePanel(); if (!S.vehicles.length) makeVehicle(S.player.x + 80, S.player.y, 'car', '', 'Borrowed coupe'); banner(S.city, 'Your story starts here.'); }
-               else toast('New chapter: ' + S.mission.title);
-               briefing();
-            } else toast('City radio: ' + S.worldNews);
-            saveGame();
-         } catch (e) {
-            if (token !== epoch) return;
-            apiError = txt(e.message, 600); toast('The director could not finish this plan. Reconnect from mission details.');
-            if (initial && $('loadError')) { $('loadError').textContent = apiError; }
-         } finally { if (token === epoch) { busy = false; directClock = 0; updateUI(); } }
+         } finally { if (token === epoch && S.saga.id === sagaID) { busy = false; directClock = 0; updateUI(); } }
       }
       function applyBaseWorld(j, origin) { validateWorld(j);
          if (!S.generated) S.city = txt(j.city || S.city, 45); if (['rain', 'haze', 'clear'].includes(j.weather)) S.weather = j.weather; S.worldNews = txt(j.news || S.worldNews, 350); const dx = Math.floor(origin.x / DISTRICT), dy = Math.floor(origin.y / DISTRICT); for (const d of (Array.isArray(j.districts) ? j.districts : []).slice(0, 3)) { if (!d || typeof d !== 'object') continue; const x = dx + Math.round(clamp(finite(d.dx), -1, 1)), y = dy + Math.round(clamp(finite(d.dy), -1, 1)), id = x + ',' + y; if (S.districts[id] || (S.generated && S.visitedDistricts?.[id]) || S.creations.some(c => districtKey(c.x, c.y) === id)) continue; S.districts[id] = { name: txt(d.name || 'Meridian District', 45), palette: color(d.palette, '#44515b'), glyphmap: Array.from({ length: 4 }, (_, i) => txt(d.glyphmap?.[i] || 'BPSB', 4).padEnd(4, 'B').replace(/[^BPSGHW]/g, 'B')), buildingTemplates: (Array.isArray(d.buildingTemplates) ? d.buildingTemplates : []).slice(0, 6).map(normalizeBuilding), names: Array.isArray(d.names) && d.names.length ? d.names.slice(0, 10).map(n => txt(n, 35)) : ['Meridian House'], mood: txt(d.mood, 200) }; for (let by = y * 4; by < y * 4 + 4; by++)for (let bx = x * 4; bx < x * 4 + 4; bx++)blocks.delete(bx + ',' + by) } for (const a of (Array.isArray(j.assets) ? j.assets : []).slice(0, 3)) { if (!a || typeof a !== 'object') continue; const id = txt(a.id, 50).replace(/[^\w-]/g, ''); if (!id || !safeKey(id) || S.assets[id]) continue; const clean = { name: txt(a.name, 50), physics: ['car', 'helicopter', 'hover', 'prop', 'npc'].includes(a.physics) ? a.physics : 'prop', color: color(a.color), speed: clamp(finite(a.speed, 420), 160, 550), health: clamp(finite(a.health, 100), 60, 220), length: clamp(finite(a.length, 64), 38, 90), width: clamp(finite(a.width, 34), 18, 40), parts: (Array.isArray(a.parts) ? a.parts : []).slice(0, 40).map(normalizePart), armed: a.armed === true, behavior: normalizeBehavior(a.behavior), svg: cleanSVG(a.svg), glyphmap: Array.isArray(a.glyphmap) ? a.glyphmap.slice(0, 24).map(r => txt(r, 24)) : null, palette: a.palette && typeof a.palette === 'object' ? Object.fromEntries(Object.entries(a.palette).slice(0, 24).map(([k, v]) => [k, color(v)])) : null }; S.assets[id] = clean; loadAsset(id, clean) } for (const e of (Array.isArray(j.spawns) ? j.spawns : []).slice(0, 8)) { if (!e || typeof e !== 'object') continue; const p = roadPoint(origin.x + clamp(finite(e.dx), -1800, 1800), origin.y + clamp(finite(e.dy), -1800, 1800)); if (e.kind === 'vehicle') { makeVehicle(p.x, p.y, ['helicopter', 'hover'].includes(e.physics) ? e.physics : 'car', txt(e.asset, 50), e.name) } else makeEntity(p.x, p.y, ['hostile', 'prop'].includes(e.kind) ? e.kind : 'npc', e.name, { asset: txt(e.asset, 50), dialogue: txt(e.dialogue, 600), motive: txt(e.motive, 350), action: normalizeAction(e.action), behavior: normalizeBehavior(e.behavior || S.assets[e.asset]?.behavior), home: { ...p }, phase: Math.random() * TAU, persistent: true }) } maintainActors(); const used = new Set([...(Array.isArray(j.mission?.steps) ? j.mission.steps.map(e => e.asset) : []),...S.entities.map(e => e.asset), ...S.vehicles.map(e => e.asset), ...(S.mission?.steps || []).map(e => e.asset)]); if (Object.keys(S.assets).length > 80) for (const id of Object.keys(S.assets)) { if (Object.keys(S.assets).length <= 60) break; if (!used.has(id)) { delete S.assets[id]; sprites.delete(id) } }// New parcels never entomb a live entity.
@@ -1539,7 +1552,7 @@
       function activeStep() { return S?.mission?.steps[S.mission.index] }
       function objectiveTarget() { const s = activeStep(), st = S?.mission?.state; if (!s || s.type === 'escape') return null; if (s.creation && creation(s.creation)) return creation(s.creation).access; if (['interact', 'collect', 'deliver', 'choice'].includes(s.type)) { const actor = S.entities.find(e => e.id === st.ids[0] && e.persistent); if (actor) return actor; } if (s.type === 'escort' && !st.passenger) return st.pickup; if (s.type === 'steal' || s.type === 'destroy') { const v = vehicle(st.vehicle); if (v) return v } return s.target }
       function advance(success = true, why = '', override) { const m = S.mission; if (!m) return; const s = activeStep(); log(success ? 'Objective' : 'Setback', (why || s.text)); let next = override !== undefined ? override : success ? s.next : s.onFail; if (next === -1) { finishMission(success, why || s.text); return } m.index = next; activateStep(); saveGame(); beep(620, .15) }
-      function finishMission(success, why) { cancelDirector(); const m = S.mission; if (!m) return; S.work = null; changeCity(success ? m.successCity : m.failureCity, m.title + (success ? ' completed' : ' failed')); recordFact(success ? 'job complete' : 'job failed', m.title, why); S.lastOutcome = (success ? 'COMPLETED: ' : 'FAILED: ') + m.title + '. ' + why + (success ? '' : '. ' + m.failure); S.history.push({ title: m.title, verbs: m.steps.map(s => s.type), outcome: S.lastOutcome }); S.history = S.history.slice(-40); if (success) { S.player.cash += m.reward; banner('JOB COMPLETE', cash(m.reward) + ' · The city will remember.'); beep(780, .3) } else { banner('JOB LOST', m.failure, '#ed9a85'); S.failedMission = { title: m.title, reason: why } } log(success ? 'Chapter complete' : 'Chapter failed', S.lastOutcome); beat((success ? 'You finished ' : 'You lost ') + m.title + '. ' + txt(why || '', 90), success ? 'win' : 'setback'); releaseMissionActors(); for (const v of S.vehicles) v.mission = false; S.mission = null; radioClear(); saveGame(); directClock = 0; const completedEpoch = epoch; setTimeout(() => { if (epoch === completedEpoch && playing && !S.mission && !S.freeRoam) direct('chapter') }, 1400) }
+      function finishMission(success, why) { cancelDirector(); const m = S.mission; if (!m) return; S.work = null; changeCity(success ? m.successCity : m.failureCity, m.title + (success ? ' completed' : ' failed')); recordFact(success ? 'job complete' : 'job failed', m.title, why); S.lastOutcome = (success ? 'COMPLETED: ' : 'FAILED: ') + m.title + '. ' + why + (success ? '' : '. ' + m.failure); S.history.push({ title: m.title, verbs: m.steps.map(s => s.type), outcome: S.lastOutcome }); S.history = S.history.slice(-40); if (success) { S.player.cash += m.reward; banner('JOB COMPLETE', cash(m.reward) + ' · The city will remember.'); beep(780, .3) } else { banner('JOB LOST', m.failure, '#ed9a85'); S.failedMission = { title: m.title, reason: why } } log(success ? 'Chapter complete' : 'Chapter failed', S.lastOutcome); beat((success ? 'You finished ' : 'You lost ') + m.title + '. ' + txt(why || '', 90), success ? 'win' : 'setback'); releaseMissionActors(); for (const v of S.vehicles) v.mission = false; S.mission = null; radioClear(); saveGame(); directClock = 0; const completedEpoch = epoch; setTimeout(() => { if (epoch === completedEpoch) requestNextChapter() }, 1400) }
       function missionTick(dt) { const s = activeStep(), m = S.mission; if (!s) return; if (s.creation && !creation(s.creation)) { advance(false, 'Required equipment is unavailable.'); return; } if (s.type === 'destroy' && !vehicle(m.state.vehicle)) { advance(true, 'Destroyed ' + s.targetName); return; } if (['interact', 'choice', 'deliver', 'collect'].includes(s.type) && m.state.ids.some(id => !S.entities.some(e => e.id === id && e.hp > 0))) { advance(false, 'The objective was destroyed before you could use it.'); return; } if (radioHold === m.id || m.state.briefing || m.state.conversation) return; const st = m.state, p = S.player; st.elapsed += dt; const near = dist(p, s.target) < s.radius, ground = !vehicle(p.vehicle)?.air && !vehicle(p.vehicle)?.rooftop; if (s.limit && st.elapsed > s.limit) { advance(false, 'The timer expired: ' + s.text); return } if (s.type === 'go' && near && ground) advance(); else if (s.type === 'race' && near && p.vehicle) advance(); else if (s.type === 'steal' && p.vehicle === st.vehicle) advance(true, 'Acquired ' + s.targetName); else if (s.type === 'escape' && p.heat < .1) advance(true, 'Escaped the police.'); else if (s.type === 'eliminate' && st.ids.every(id => !S.entities.some(e => e.id === id && e.hp > 0))) advance(true, 'Stopped ' + s.targetName); else if (s.type === 'survive') { if (near && ground) st.arrived = true; if (st.arrived) st.progress += dt; if (st.progress >= s.duration) advance(true, 'Survived the confrontation.') } else if (s.type === 'escort' && !st.passenger && !S.entities.some(e => e.id === st.passengerId && e.hp > 0)) { advance(false, s.targetName + ' did not survive.'); } else if (s.type === 'escort' && st.passenger) { const e = S.entities.find(e => e.id === st.passengerId); if (!e || e.hp <= 0) { advance(false, s.targetName + ' did not survive the extraction.'); return } if (e) { if (p.vehicle) { e.x = p.x; e.y = p.y; e.hidden = true } else { e.hidden = false; const d = dist(e, p); if (d > 24) moveBody(e, (p.x - e.x) / d * 130 * dt, (p.y - e.y) / d * 130 * dt, 10); if (d > 220) Object.assign(e, roadPoint(p.x - 25, p.y)) } } if (near && ground && e && (p.vehicle || dist(e, p) < 80)) advance(true, 'Delivered ' + s.targetName + ' safely.') } }
       function choices(s) { radioShow(s.targetName, s.dialogue, s.choices.map(c => ({ label: c.label + (c.cash ? ' · ' + (c.cash > 0 ? '+' : '−') + cash(Math.abs(c.cash)) : ''), run: () => { if (S.player.cash + c.cash < 0) { toast('You cannot afford that choice.'); return false } S.player.cash += c.cash; S.player.heat = Math.max(S.player.heat, c.heat); if (c.faction) S.reputation[c.faction] = (S.reputation[c.faction] || 0) + c.rep; if (c.flag) S.flags[c.flag] = true; log('Choice', c.label + ' → ' + c.consequence); beat('You chose: ' + c.label + '. ' + txt(c.consequence, 90), 'choice'); advance(true, c.consequence, c.next) } })), true, 'Your call') }
       function objectiveInteract() { if (livingMissionInteract()) return true; const s = activeStep(), st = S.mission?.state; if (!s || vehicle(S.player.vehicle)?.air || vehicle(S.player.vehicle)?.rooftop) return false; const t = objectiveTarget(); if (!t || dist(S.player, t) > s.radius + 15) return false; if (s.type === 'choice') { st.conversation = true; choices(s); return true } if (s.type === 'interact') { st.conversation = true; dialoguePanel(s.targetName, s.dialogue, () => advance()); return true } if (s.type === 'collect') { if (!S.inventory.includes(s.item)) S.inventory.push(s.item); advance(true, 'Collected ' + s.item + '. ' + s.dialogue); return true } if (s.type === 'deliver') { if (!S.inventory.includes(s.item)) { toast('You need ' + s.item + '. Abandon this job from Pause if it cannot be recovered.'); return true } S.inventory.splice(S.inventory.indexOf(s.item), 1); advance(true, 'Delivered ' + s.item + '. ' + s.dialogue); return true } if (s.type === 'escort' && !st.passenger) { st.passenger = true; toast(s.targetName + ': ' + s.dialogue); log('Passenger', s.targetName + ' joined you.'); return true } if (s.type === 'buy') { if (S.player.cash < st.price) { toast('You need ' + cash(st.price) + ' for this front.'); return true } S.player.cash -= st.price; S.properties[st.propertyId] = { name: s.targetName, x: s.target.x, y: s.target.y, income: 180, price: st.price }; beat('You bought ' + s.targetName + ' as a front.', 'asset'); advance(true, 'Bought ' + s.targetName + ' as a front.'); return true } return false }
@@ -1548,7 +1561,7 @@
       function propertyPanel(b) { const owned = S.properties[b.id], p = S.player; showPanel(closeHead(b.name) + '<div class="eyebrow">' + (owned ? 'YOUR PROPERTY' : b.kind.toUpperCase()) + '</div><p>' + (owned ? 'A place to breathe. Collect income automatically while you play.' : 'A foothold in the city. Ownership earns money and gives your story new stakes.') + '</p><div class="card"><p>' + cash(b.income) + ' income / 2 active minutes</p><p>' + (owned ? 'Owned outright.' : cash(b.price) + ' purchase price') + '</p></div><div class="row">' + (owned ? '<button class="primary" id="restBtn">Recover & repair · free</button><button id="homeBtn">Set safehouse</button>' : '<button class="primary" id="buyBtn">Buy property</button>') + '</div>' + (b.kind === 'shop' ? '<div class="row"><button id="ammoBtn">90 rounds · $120</button></div>' : b.kind === 'clinic' ? '<div class="row"><button id="healBtn">Full treatment · ' + cash(clinicTreatmentPrice()) + '</button></div>' : b.kind === 'garage' ? '<div class="row"><button id="repairBtn">Repair vehicle · $150</button></div>' : '')); bindClose(); const purchase = (n, fn) => { if (p.heat > 0) { toast('Lose the police before doing business.'); return } if (p.cash < n) { toast('Not enough cash.'); return } p.cash -= n; fn(); saveGame(); closePanel() }; if (owned) { $('restBtn').onclick = () => purchase(0, () => { p.hp = 100; const v = vehicle(p.vehicle); if (v) v.hp = v.maxHP || 100; toast('Recovered and repaired.') }); $('homeBtn').onclick = () => { S.home = { ...b.door }; toast('Safehouse set at ' + b.name); closePanel(); saveGame() } } else $('buyBtn').onclick = () => purchase(b.price, () => { S.properties[b.id] = { name: b.name, x: b.door.x, y: b.door.y, income: b.income, price: b.price }; log('Property', 'Bought ' + b.name + ' for ' + cash(b.price)); beat('You bought ' + b.name + ' and put your name on a door.', 'asset'); toast('You own ' + b.name) }); if ($('ammoBtn')) $('ammoBtn').onclick = () => purchase(120, () => { p.ammo += 90; toast('90 rounds added.') }); if ($('healBtn')) $('healBtn').onclick = () => purchase(clinicTreatmentPrice(), () => { p.hp = 100; toast('Health restored.') }); if ($('repairBtn')) $('repairBtn').onclick = () => purchase(150, () => { const v = vehicle(p.vehicle) || S.vehicles.find(v => dist(v, p) < 120); if (v) { v.hp = v.maxHP || 100; toast('Vehicle repaired.') } else { p.cash += 150; toast('Bring a vehicle closer to the garage.') } }) }
       function normalizeAction(a) { if (!a || !['heal', 'repair', 'ammo', 'coolHeat', 'giveItem', 'vehicle'].includes(a.effect)) return null; return { label: txt(a.label || 'Use', 100), effect: a.effect, cost: clamp(finite(a.cost), 0, 1200), item: txt(a.item || 'Unknown package', 80), vehicleKind: ['helicopter', 'hover'].includes(a.vehicleKind) ? a.vehicleKind : 'car', asset: txt(a.asset, 50), once: a.once !== false, used: false } }
       function objectAction(e) { const a = e.action, p = S.player; showPanel(closeHead(e.name) + '<p>' + esc(e.dialogue || e.motive || 'A useful connection in the city.') + '</p><div class="card"><p>' + esc(a.label) + '</p><small>' + (a.used ? 'Already used.' : a.cost ? cash(a.cost) : 'No charge') + '</small></div><div class="row"><button class="primary" id="useCreation" ' + (a.used ? 'disabled' : '') + '>' + esc(a.label) + '</button><button id="leaveCreation">Leave</button></div>'); bindClose(); $('leaveCreation').onclick = closePanel; $('useCreation').onclick = () => { if (a.used) return; if (p.cash < a.cost) { toast('Not enough cash.'); return } const v = vehicle(p.vehicle) || S.vehicles.find(v => dist(v, p) < 120); if (a.effect === 'repair' && !v) { toast('Bring a vehicle closer.'); return } p.cash -= a.cost; if (a.effect === 'heal') p.hp = 100; else if (a.effect === 'repair') v.hp = v.maxHP || 100; else if (a.effect === 'ammo') p.ammo += 45; else if (a.effect === 'coolHeat') { p.heat = 0; police = [] } else if (a.effect === 'giveItem') { if (!S.inventory.includes(a.item)) S.inventory.push(a.item) } else if (a.effect === 'vehicle') { const q = roadPoint(e.x + 65, e.y + 45); makeVehicle(q.x, q.y, a.vehicleKind, a.asset, e.name + ' creation') } a.used = a.once; log('World interaction', e.name + ': ' + a.label); toast(a.label + ' · done'); closePanel(); saveGame() } }
-      function interact() { if (paused || !S) return; if (vehicle(S.player.vehicle)?.rooftop) { toast('Use E / EXIT to take the stairwell to the street.'); return; } if (radioHold) { $('radio').style.display = 'block'; $('radioCollapsed').style.display = 'none'; return; } if (livingMissionInteract() || objectiveInteract()) return; const object = nearestCreation(); if (object) { inspectCreation(object); return; } const door = closestDoor(); if (door) { propertyPanel(door); return } let closest = S.entities.filter(e => e.hp > 0 && ['npc', 'prop', 'property'].includes(e.kind) && !e.mission && dist(e, S.player) < 90).sort((a, b) => dist(a, S.player) - dist(b, S.player))[0]; if (closest) { if (closest.action) { objectAction(closest); return } dialoguePanel(closest.name, closest.dialogue || 'Let me think…'); if (!busy && S.aiPolicy === 'lively' && !apiError && Date.now() >= S.aiCooldown) direct('dialogue', false, { name: closest.name, motive: closest.motive, opening: closest.dialogue }); return } const own = Object.entries(S.properties).find(([id, o]) => id.startsWith('front:') && dist(o, S.player) < 85); if (own) { propertyPanel({ id: own[0], ...own[1], door: { x: own[1].x, y: own[1].y }, kind: 'property' }); return } toast('Get closer to a contact, property door, or mission marker.') }
+      function interact() { if (paused || !S) return; if (vehicle(S.player.vehicle)?.rooftop) { toast('Use E / EXIT to take the stairwell to the street.'); return; } if (radioHold) { $('radio').style.display = 'block'; $('radioCollapsed').style.display = 'none'; return; } if (livingMissionInteract() || objectiveInteract()) return; const object = nearestCreation(); if (object) { inspectCreation(object); return; } const door = closestDoor(); if (door) { propertyPanel(door); return } let closest = S.entities.filter(e => e.hp > 0 && ['npc', 'prop', 'property'].includes(e.kind) && !e.mission && dist(e, S.player) < 90).sort((a, b) => dist(a, S.player) - dist(b, S.player))[0]; if (closest) { if (closest.action) { objectAction(closest); return } dialoguePanel(closest.name, closest.dialogue || 'Let me think…'); if (!busy && S.aiPolicy === 'lively' && !S.directorRetry.pending && Date.now() >= S.aiCooldown) direct('dialogue', false, { name: closest.name, motive: closest.motive, opening: closest.dialogue }); return } const own = Object.entries(S.properties).find(([id, o]) => id.startsWith('front:') && dist(o, S.player) < 85); if (own) { propertyPanel({ id: own[0], ...own[1], door: { x: own[1].x, y: own[1].y }, kind: 'property' }); return } toast('Get closer to a contact, property door, or mission marker.') }
       // ---- Player, vehicles, pursuit and combat. ----
       function touchesCar(point, car, radius = 0) { return hull(car).some(h => dist(h, point) < h.r + radius); }
       function safeFootPoint(x, y) {
@@ -1708,7 +1721,7 @@
             }
          }
          pursuit(dt);
-         tickProjectiles(dt); police = police.filter(e => e.hp > 0); for (const a of particles) a.life -= dt; particles = particles.filter(a => a.life > 0); if (!pendingDefeat) missionTick(dt); if (pendingDefeat) return; S.incomeClock += dt; if (S.incomeClock >= 120) { S.incomeClock -= 120; const income = Math.round(Object.values(S.properties).reduce((n, b) => n + b.income, 0) * (.75 + S.citySim.supplies / 400)); if (income) { p.cash += income; toast('Property income +' + cash(income)); log('Income', 'Properties earned ' + cash(income)) } } animateActors(dt); worldPulse(dt); nemesisTick(dt); spawnClock += dt; if (spawnClock > 2) { spawnClock = 0; fillTraffic() } saveClock += dt; if (saveClock > 12) { saveClock = 0; saveGame() } directClock += dt; if (!S.mission && !S.freeRoam && directClock > 3 && !busy) { direct('chapter') } else if (S.mission && S.aiPolicy === 'lively' && directClock > 360 && !busy && !apiError && Date.now() >= S.aiCooldown) { direct('world') } const targetZ = clamp(Math.min(W / 1000, H / 740), .5, 1.1) * (vehicle(p.vehicle)?.air ? .78 : Math.abs(v?.speed || 0) > 180 ? .9 : 1); cam.x += (p.x - cam.x) * Math.min(1, dt * 5); cam.y += (p.y - cam.y) * Math.min(1, dt * 5); cam.z += (targetZ - cam.z) * dt * 2;
+         tickProjectiles(dt); police = police.filter(e => e.hp > 0); for (const a of particles) a.life -= dt; particles = particles.filter(a => a.life > 0); if (!pendingDefeat) missionTick(dt); if (pendingDefeat) return; S.incomeClock += dt; if (S.incomeClock >= 120) { S.incomeClock -= 120; const income = Math.round(Object.values(S.properties).reduce((n, b) => n + b.income, 0) * (.75 + S.citySim.supplies / 400)); if (income) { p.cash += income; toast('Property income +' + cash(income)); log('Income', 'Properties earned ' + cash(income)) } } animateActors(dt); worldPulse(dt); nemesisTick(dt); spawnClock += dt; if (spawnClock > 2) { spawnClock = 0; fillTraffic() } saveClock += dt; if (saveClock > 12) { saveClock = 0; saveGame() } directClock += dt; directorHeartbeat(); const targetZ = clamp(Math.min(W / 1000, H / 740), .5, 1.1) * (vehicle(p.vehicle)?.air ? .78 : Math.abs(v?.speed || 0) > 180 ? .9 : 1); cam.x += (p.x - cam.x) * Math.min(1, dt * 5); cam.y += (p.y - cam.y) * Math.min(1, dt * 5); cam.z += (targetZ - cam.z) * dt * 2;
       }
       // ---- Render: geometric world objects are engine graphics, not external assets. ----
       function resize() { W = Math.round(visualViewport?.width || innerWidth); H = Math.round(visualViewport?.height || innerHeight); dpr = Math.min(devicePixelRatio || 1, 2); C.width = Math.round(W * dpr); C.height = Math.round(H * dpr); C.style.width = W + 'px'; C.style.height = H + 'px'; }
@@ -1767,7 +1780,7 @@
          $('touchFire').hidden = !!v?.air && !v.armed; $('touchRun').hidden = !!v; $('touchReload').hidden = !!v && !v.armed;
          $('touchFly').hidden = !v || !['helicopter', 'hover'].includes(v.kind); $('touchFly').textContent = v?.air ? 'LAND' : 'TAKE OFF';
          $('stickLabel').textContent = v ? v.air ? 'FLY' : 'STEER / DRIVE' : 'MOVE';
-         $('hint').textContent = hint; $('hint').style.display = hint ? 'block' : 'none'; }
+         $('hint').textContent = hint; $('hint').style.display = hint ? 'block' : 'none'; directorStatusUI(); }
       function frame(time) {
          const dt = Math.min(.1, Math.max(0, (time - last) / 1000)); last = time;
          if (playing && !paused) {
@@ -1807,7 +1820,7 @@
       C.addEventListener('pointerup', () => mouse.down = false); C.addEventListener('pointercancel', () => mouse.down = false);
       C.addEventListener('lostpointercapture', () => mouse.down = false); C.addEventListener('contextmenu', e => e.preventDefault());
       $('cityBtn').onclick = cityBoard; $('pauseBtn').onclick = pauseMenu; $('journalBtn').onclick = journal; $('threadBtn').onclick = threadPanel; $('mapBtn').onclick = worldMap;
-      $('retry').onclick = () => direct(S.mission ? 'world' : 'chapter');
+      $('retry').onclick = retryDirectorNow;
       $('touchEnter').onclick = enterExit; $('touchAct').onclick = interact; $('touchFly').onclick = toggleFlight; $('touchReload').onclick = reload;
       function holdButton(id, code) {
          const button = $(id); let pointer = null;
@@ -2331,7 +2344,7 @@
       }
       // ---- Living City 2.0: declarative construction, causal simulation and durable facts. ----
       // Gemini authors data, never executable code. Parts make the object; actions make it useful.
-      const RELEASE = '2.0.0';
+      const RELEASE = '2.1.0';
       const CITY_METRICS = ['power', 'supplies', 'safety', 'trust'];
       const CREATION_ROLES = ['utility', 'clinic', 'business', 'transport', 'public', 'machine', 'evidence'];
       const CREATION_STATES = ['working', 'offline', 'broken', 'empty', 'stocked', 'locked', 'open'];
@@ -2343,7 +2356,7 @@
          for (const k of CITY_METRICS) s.citySim[k] = clamp(finite(s.citySim[k], 60), 0, 100);
          s.aiPolicy ||= 'economy'; s.aiCooldown ||= 0; s.freeRoam ??= false; s.player.holstered ??= true;
          s.localThreads ||= {}; s.constructionSerial ||= 0; s.dispatch ||= []; s.work ??= null;
-         return s;
+         ensureSagaState(s); return s;
       }
       function recordFact(kind, subject, detail) {
          const fact = { id: uid(), kind: txt(kind, 30), subject: txt(subject, 80), detail: txt(detail, 400), chapter: S.chapter, time: Math.round(S.elapsed) };
@@ -2633,7 +2646,7 @@
          ensureLivingState(S);
          const required = creationMissionIDs();
          return { conditions: Object.fromEntries(CITY_METRICS.map(k => [k, Math.round(S.citySim[k])])), needs: cityNeeds(), freeRoam: S.freeRoam, creationBudget: Math.max(0, 160 - S.creations.length),
-            creations: S.creations.filter(c => required.has(c.id) || c.pinned || dist(c, S.player) < 3600).slice(-32).map(c => ({ id: c.id, name: c.name, role: c.role, purpose: c.purpose, state: c.state, powered: creationPowered(c), access: c.access, links: c.links, actions: c.actions.map(a => ({ id: a.id, label: a.label, requires: a.requires, consume: a.consume, gives: a.gives, used: a.used, once: a.once, state: a.state, powered: a.powered, blocked: actionBlocked(c, a) })) })),
+            creations: S.creations.filter(c => required.has(c.id) || c.pinned || dist(c, S.player) < 3600).slice(-32).map(c => ({ id: c.id, name: c.name, role: c.role, purpose: c.purpose, state: c.state, hp: c.hp, dimensions: { width: c.w, height: c.h }, powered: creationPowered(c), access: c.access, links: c.links, actions: c.actions.map(a => ({ id: a.id, label: a.label, verb: a.verb, cost: a.cost, duration: a.duration, benefit: a.benefit, requires: a.requires, consume: a.consume, gives: a.gives, requiresState: a.requiresState, state: a.state, changes: a.changes, city: a.city, used: a.used, uses: a.uses, once: a.once, powered: a.powered, readyIn: Math.max(0, Math.ceil(a.readyAt - S.elapsed)), blocked: actionBlocked(c, a) })) })),
             establishedFacts: S.facts.slice(-20), people: Object.entries(S.people).slice(-16).map(([name, p]) => ({ name, ...p })),
             services: 'Power affects streetlights and linked equipment. Supplies affect clinic prices. Safety affects emergency pressure. Trust affects lawful job pay. Weather affects traction. All changes must follow actual interactions.' };
       }
@@ -2820,7 +2833,7 @@
       // Economy mode spends requests on chapters; the browser simulates routine life locally.
       const CREATOR_GUIDE = `You run a living town, not a mission vending machine. Think in three roles before returning ONE plan:
 DIRECTOR: follow actual lastOutcome, establishedFacts, people, relationships and loose ends. Give residents work, needs and agency. Alternate quiet life, investigation, urgency and optional crime. Never invent a completed player act. A planned hearing is not an already successful hearing. Resolve a loose end within 3-4 chapters. Do not resurrect dead people, repeat failed jobs, rename the same courier run endlessly, or force the player to shoot. First chapter: introduce a contact, a car and one comprehensible job. No immediate ambush.
-ARCHITECT: create what the story requires, using recognizable real-world forms and functional connections. A machine needs an observable purpose, controls and state. Link a cold room or transmitter to its supply. A drawing alone does not give it a function. Prefer 1-3 thoughtful creations over many props. Reuse actual creation IDs and existing people. Keep essential objectives attainable with current cash and items. New IDs are unique immutable slugs. No generated JavaScript.
+ARCHITECT: create what the story requires, using recognizable real-world forms and functional connections. A machine needs an observable purpose, controls and state. Link a cold room or transmitter to its supply. A drawing alone does not give it a function. Prefer 1-3 thoughtful creations over many props. Reuse actual creation IDs and existing people. Keep essential objectives attainable with current cash and items. New IDs are unique immutable slugs. creations contains ONLY NEW objects; never echo or redeclare existing snapshot objects. Reuse existing creation IDs directly in mission steps without a new definition. No generated JavaScript.
 FOREMAN: mentally play every branch. Check references, item sources, power dependencies, costs, actions and exits. Explain concrete controls in objective text. A use objective must refer to the exact creation and action IDs. Do not require objects invented only in prose. No unsupported mechanic. All negative-cost choices need a free alternative. All branches lead forward to an ending. Consequences happen on completion, not merely when briefing is written.
 Output ONLY JSON. Use the supported contracts below. Keep summary under 180 words and brief under 90 words. Use 3-6 steps, at most 9. Do not generate whole districts each chapter when the player is staying in the current district.
 Common fields: city (first chapter only), summary (canonical facts preserving previous outcomes), cast:[{name,role,motive}], threads:[up to 6 unresolved questions], news, weather:clear|rain|haze, nemesis:{name,why,taunt} (optional established antagonist).
@@ -2838,36 +2851,15 @@ worldOps:[{op:update|remove,id:exact nearby actor ID,behavior,dialogue,repair:tr
       function directorInstruction(mode) {
          if (mode === 'dialogue') return 'You are one resident of Blocktown. Return ONLY {"dialogue":"..."}. Speak in character in at most 65 words. Read conversation, establishedFacts, people and lastOutcome. Never claim player actions that did not happen. Never resurrect dead people, promise unsupported mechanics or generate missions. Relate your own life and current city needs. No markdown.';
          if (mode === 'recap') return 'Return ONLY {"beats":["..."],"teaser":"..."}. Rewrite the supplied thread, one short past-tense sentence per event, same number and order. Preserve factual outcomes, names and choices. Teaser describes a possibility, never a fabricated completed act.';
-         if (mode === 'world') return CREATOR_GUIDE + '\nWORLD UPDATE ONLY: return news,weather and at most one small creation or incident. No mission, cast or summary. Ground it in existing needs. Reuse rather than spawning clutter.';
-         return CREATOR_GUIDE;
+         if (mode === 'world') return SAGA_GUIDE + '\n' + CREATOR_GUIDE + '\nWORLD UPDATE ONLY: return news,weather and at most one small creation or incident. No mission, cast or summary. Ground it in existing needs. Reuse rather than spawning clutter.';
+         return SAGA_GUIDE + '\n' + CREATOR_GUIDE;
       }
       function geminiGenerationConfig(mode) {
-         const config = { temperature: mode === 'chapter' ? .85 : .7, responseMimeType: 'application/json', maxOutputTokens: mode === 'chapter' ? 8500 : mode === 'world' ? 2000 : 1000 };
+         const config = { temperature: mode === 'chapter' ? 1 : .7, responseMimeType: 'application/json', maxOutputTokens: mode === 'chapter' ? 8500 : mode === 'world' ? 2000 : 1000 };
          // These are model-specific; custom/newer models use their own provider defaults.
          if (/^gemini-2\.5-flash(?:-lite)?(?:-|$)/.test(model)) config.thinkingConfig = { thinkingBudget: model.includes('lite') ? 0 : 768 };
          if (/^gemini-(?:2\.5|3[.-])/.test(model)) config.responseJsonSchema = directorSchema(mode);
          return config;
-      }
-      async function livingAskGemini(payload) {
-         if (Date.now() < S.aiCooldown) throw Error('Gemini quota cooldown. Local simulation continues; reconnect after ' + Math.ceil((S.aiCooldown - Date.now()) / 1000) + ' seconds.');
-         const myEpoch = epoch, owner = S, controller = new AbortController(); requestAbort = controller;
-         const timer = setTimeout(() => controller.abort(), 65000);
-         try {
-            owner.requests++;
-            const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ systemInstruction: { parts: [{ text: directorInstruction(payload.mode) }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }], generationConfig: geminiGenerationConfig(payload.mode) }), signal: controller.signal });
-            if (myEpoch !== epoch || owner !== S) throw Error('Session changed.');
-            let data; try { data = await response.json(); } catch { throw Error('Gemini returned an unreadable response.'); }
-            if (!response.ok) {
-               if (response.status === 429) { const retry = clamp(finite(response.headers.get('Retry-After'), 90), 30, 600); S.aiCooldown = Date.now() + retry * 1000; throw Error('Gemini quota/rate limit reached. The town will continue locally. Reconnect after the cooldown or choose a model with quota.'); }
-               throw Error(response.status === 404 ? 'Model unavailable. Use AI settings → Find available models.' : response.status === 400 || response.status === 403 ? 'Gemini rejected the key, model or request: ' + txt(data.error?.message, 280) : 'Gemini unavailable (HTTP ' + response.status + ').');
-            }
-            S.tokens += finite(data.usageMetadata?.totalTokenCount);
-            const candidate = data.candidates?.[0]; if (!candidate) throw Error('Gemini returned no playable plan.');
-            if (candidate.finishReason === 'MAX_TOKENS') throw Error('The plan exceeded its response budget. A local chapter will keep the story moving.');
-            const raw = (candidate.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '');
-            try { return JSON.parse(raw); } catch { throw Error('Gemini returned incomplete JSON. No world changes were applied.'); }
-         } catch (e) { if (e.name === 'AbortError') throw Error('Gemini took too long. Local stories remain playable.'); throw e; }
-         finally { clearTimeout(timer); if (requestAbort === controller) requestAbort = null; }
       }
       function normalizeCityDelta(value) { return Object.fromEntries(CITY_METRICS.filter(k => finite(value?.[k])).map(k => [k, clamp(finite(value[k]), -20, 20)])); }
       function localPlan(mode, extra) { ensureLivingState(S); const plan = groundedLocalPlan(mode, extra); return mode === 'chapter' ? fitLocalConstructionBudget(recoverLocalStory(plan)) : plan; }
@@ -2891,7 +2883,7 @@ worldOps:[{op:update|remove,id:exact nearby actor ID,behavior,dialogue,repair:tr
          try {
             applyBaseWorld(j, origin);
             if (j.creations?.length) buildCreations(j.creations, origin, (j.mission?.steps || []).map(s => s.creation).filter(Boolean));
-            if (!S.creations.length && !S.generated) buildCreations(baseTownCreations(), origin);
+            if (!S.creations.length && !S.generated) buildCreations(S.directorMode === 'ai' ? neutralStarterCreations() : baseTownCreations(), origin);
             for (const c of S.creations) if (blockedBuilding(c.x, c.y, Math.min(c.w, c.h) / 2)) throw Error('District would cover existing city equipment.');
             ensureTownResidents();
             for (const c of S.creations) if (!c.local && /^harbor_/.test(c.id)) { c.local = true; c.pinned = true; }
@@ -2905,6 +2897,9 @@ worldOps:[{op:update|remove,id:exact nearby actor ID,behavior,dialogue,repair:tr
          return false;
       }
       function validLivingSave(v) {
+         if (v.saga !== undefined && (!v.saga || typeof v.saga !== 'object' || Array.isArray(v.saga) || typeof v.saga.id !== 'string' || v.saga.id.length > 200 || typeof v.saga.established !== 'boolean' || !['pending', 'legacy', 'local', 'ai'].includes(v.saga.origin) || !Array.isArray(v.saga.themes) || v.saga.themes.length > 6 || v.saga.themes.some(t => typeof t !== 'string'))) return false;
+         if (v.directorRetry !== undefined && (!v.directorRetry || typeof v.directorRetry.pending !== 'boolean' || !Number.isFinite(v.directorRetry.attempts) || v.directorRetry.attempts < 0 || v.directorRetry.attempts > 10000 || !Number.isFinite(v.directorRetry.nextAt) || v.directorRetry.nextAt < 0 || !['chapter', 'world'].includes(v.directorRetry.mode))) return false;
+         if (v.aiTransport !== undefined && !['schema', 'json'].includes(v.aiTransport)) return false;
          if (v.creations === undefined) return true; // Version 1 sessions migrate on launch.
          if (!Array.isArray(v.creations) || v.creations.length > 160 || !Array.isArray(v.facts) || v.facts.length > 100 || !v.citySim || !CITY_METRICS.every(k => Number.isFinite(v.citySim[k]) && v.citySim[k] >= 0 && v.citySim[k] <= 100)) return false;
          const ids = new Set(), point = p => p && Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x) < 1e7 && Math.abs(p.y) < 1e7;
@@ -2970,6 +2965,7 @@ worldOps:[{op:update|remove,id:exact nearby actor ID,behavior,dialogue,repair:tr
          });
       }
       function ensureTownResidents() {
+         if (S.directorMode === 'ai') return;
          const residents = [
             ['Jo Mercer', 'harbor_workshop', 'I keep these machines running. A tool is useful only if somebody shows up to use it.', 'Repair technician', '#bf9d70'],
             ['Dr. Imani Reed', 'harbor_clinic', 'Cold storage needs electricity and medicine. Help with both and we can treat people here.', 'Clinic doctor', '#cbd6ca'],
@@ -3003,7 +2999,7 @@ worldOps:[{op:update|remove,id:exact nearby actor ID,behavior,dialogue,repair:tr
 
       function directorSchema(mode) {
          const str = { type: 'string' }, num = { type: 'number' }, bool = { type: 'boolean' };
-         const list = (items, maxItems = 8) => ({ type: 'array', items, maxItems });
+         const list = (items, maxItems = 8) => ({ type: 'array', items });
          const obj = (properties, required = []) => ({ type: 'object', properties, ...(required.length ? { required } : {}) });
          const en = values => ({ type: 'string', enum: values });
          if (mode === 'dialogue') return obj({ dialogue: str }, ['dialogue']);
@@ -3025,7 +3021,43 @@ worldOps:[{op:update|remove,id:exact nearby actor ID,behavior,dialogue,repair:tr
             worldOps: list(obj({ op: en(['update', 'remove']), id: str, behavior: str, dialogue: str, repair: bool, action: oldAction }), 12), incidents: list(obj({ kind: en(['fire', 'festival']), name: str, dx: num, dy: num, radius: num, duration: num }), 3),
          };
          if (mode === 'chapter') fields.mission = obj({ title: str, brief: str, contact: str, reward: num, failure: str, successCity: city, failureCity: city, steps: list(step, 9) }, ['title', 'brief', 'contact', 'steps']);
-         return obj(fields, mode === 'chapter' ? ['mission'] : []);
+         if (mode === 'chapter') fields.saga = obj({ title: str, premise: str, playerRole: str, tone: str, themes: list(str), conflict: str }, ['title', 'premise', 'playerRole', 'conflict']);
+         // Array caps are checked by the client; nested provider caps exceeded Gemini's grammar budget.
+         return obj(fields, mode === 'chapter' ? S.saga.established ? ['summary', 'mission'] : ['city', 'saga', 'summary', 'cast', 'threads', 'mission'] : []);
+      }
+      function providerRetrySeconds(response, data) {
+         const header = response.headers.get('Retry-After');
+         const headerSeconds = header === null ? 0 : /^\d+(?:\.\d+)?$/.test(header) ? Number(header) : Math.max(0, (Date.parse(header) - Date.now()) / 1000);
+         const detail = (data.error?.details || []).find(d => typeof d.retryDelay === 'string')?.retryDelay;
+         return Math.max(finite(headerSeconds), detail && /^\d+(?:\.\d+)?s$/.test(detail) ? parseFloat(detail) : 0);
+      }
+      async function livingAskGemini(payload) {
+         if (Date.now() < S.aiCooldown) { const error = Error('Gemini is waiting for its quota window. Automatic retries will continue.'); error.status = 429; error.retryAfter = (S.aiCooldown - Date.now()) / 1000; throw error; }
+         const myEpoch = epoch, sagaID = S.saga.id, controller = new AbortController(); requestAbort = controller;
+         const timer = setTimeout(() => controller.abort(), 65000);
+         try {
+            for (let formatAttempt = 0; formatAttempt < 2; formatAttempt++) {
+               S.requests++;
+               const generationConfig = geminiGenerationConfig(payload.mode); if (S.aiTransport === 'json') delete generationConfig.responseJsonSchema;
+               const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ systemInstruction: { parts: [{ text: directorInstruction(payload.mode) }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }], generationConfig }), signal: controller.signal });
+               if (myEpoch !== epoch || sagaID !== S.saga.id) throw Error('Session changed.');
+               let data; try { data = await response.json(); } catch { throw Error('Gemini returned an unreadable response. Automatic retries will continue.'); }
+               if (!response.ok) {
+                  const reason = txt(data.error?.message, 400).split(key || '\u0000').join('[redacted]');
+                  if (response.status === 400 && generationConfig.responseJsonSchema && formatAttempt === 0 && !/api.?key|credential|permission|billing/i.test(reason)) { S.aiTransport = 'json'; log('Director protocol', 'Using JSON mode for this provider. Detailed game validation remains active.'); continue; }
+                  const error = Error(response.status === 429 ? 'Gemini quota/rate limit reached. Retrying automatically while the city stays playable.' : response.status === 404 ? 'Model unavailable. Choose another model in AI settings; automatic retries remain enabled.' : 'Gemini request failed (HTTP ' + response.status + '): ' + reason);
+                  error.status = response.status; error.retryAfter = providerRetrySeconds(response, data);
+                  if (response.status === 429) S.aiCooldown = Date.now() + Math.max(30, error.retryAfter) * 1000;
+                  throw error;
+               }
+               S.tokens += finite(data.usageMetadata?.totalTokenCount);
+               const candidate = data.candidates?.[0]; if (!candidate) throw Error('Gemini returned no playable plan.');
+               if (candidate.finishReason === 'MAX_TOKENS') throw Error('Gemini reached its response limit. The next automatic attempt will request a complete plan.');
+               const raw = (candidate.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '');
+               try { return JSON.parse(raw); } catch { throw Error('Gemini returned incomplete JSON. Your story was preserved; retrying automatically.'); }
+            }
+         } catch (error) { if (error.name === 'AbortError') throw Error('Gemini took too long. Your city stays open and the director will retry.'); throw error; }
+         finally { clearTimeout(timer); if (requestAbort === controller) requestAbort = null; }
       }
       function proceduralDistrict(x, y) {
          const dx = Math.floor(x / DISTRICT), dy = Math.floor(y / DISTRICT), seed = S?.seed || 814, zone = hash(dx, dy, seed + 39) % 6;
@@ -3115,6 +3147,121 @@ worldOps:[{op:update|remove,id:exact nearby actor ID,behavior,dialogue,repair:tr
          if (e.state) turnTo(e, e.face, 3, dt);
          if (moveBody(e, dx / d * step, dy / d * step, 11) && cache && S.elapsed - cache.updated > .6) walkingRoutes.delete(e);
       }
+
+      // Saga identity and factual city state survive requests, outages and saves.
+      function freshSaga(seed) {
+         const bytes = new Uint32Array(4); crypto.getRandomValues(bytes);
+         let pickIndex = 0; const choose = values => values[bytes[pickIndex++ % 4] % values.length];
+         return { id: 'saga_' + [...bytes].map(v => v.toString(36)).join('_'), seed, established: false, origin: 'pending', title: '', premise: '', playerRole: '', tone: '', themes: [], conflict: '',
+            inspiration: { lens: choose(['a personal favour with an unexpected cost', 'an unusual local business opportunity', 'two residents who need incompatible things', 'a public celebration with a hidden problem', 'a missing everyday object that connects strangers', 'a workplace rivalry spilling into the streets', 'a disputed inheritance with practical consequences', 'an outsider invited into a fragile alliance']), tension: choose(['trust versus ambition', 'loyalty versus independence', 'public reputation versus private truth', 'short-term profit versus a durable home', 'belonging versus freedom', 'duty versus a second chance']), rhythm: choose(['a curious, low-pressure opening before trouble', 'a social dilemma before a driving challenge', 'an opportunity with two credible approaches', 'a human mystery rooted in everyday city life']) } };
+      }
+      function ensureSagaState(s) {
+         if (!s.saga || typeof s.saga !== 'object' || Array.isArray(s.saga) || typeof s.saga.id !== 'string') {
+            s.saga = freshSaga(s.seed);
+            if (s.chapter > 0 || s.bible) { s.saga.established = true; s.saga.origin = 'legacy'; s.saga.premise = txt(s.bible, 2500); }
+         }
+         if (!s.directorRetry || typeof s.directorRetry !== 'object' || Array.isArray(s.directorRetry)) s.directorRetry = { pending: false, attempts: 0, nextAt: 0, mode: 'chapter', lastError: '', status: 0 };
+         s.directorRetry.attempts = clamp(finite(s.directorRetry.attempts), 0, 10000);
+         s.directorRetry.nextAt = Math.max(0, finite(s.directorRetry.nextAt));
+         s.directorRetry.pending = s.directorRetry.pending === true;
+         s.aiTransport ||= 'schema';
+      }
+      function sagaSnapshot(mode) {
+         const m = S.mission, step = activeStep(), s = S.saga;
+         return { saga: { id: s.id, seed: s.seed, phase: s.established ? 'continue_existing_saga' : 'invent_new_saga', origin: s.origin, title: s.title, premise: s.premise, playerRole: s.playerRole, tone: s.tone, themes: s.themes, conflict: s.conflict, inspiration: s.inspiration },
+            requestPurpose: mode === 'chapter' ? s.established ? 'Continue this exact story from the recorded outcome. Never restart it.' : 'Invent this player’s original city story now. No scripted opening is canonical.' : 'Maintain the existing city without replacing an active mission.',
+            canon: { chapter: S.chapter, cityNameEstablished: s.established, summary: S.bible, lastOutcome: S.lastOutcome, unresolvedThreads: S.threads, history: S.history.slice(-10) },
+            currentMission: m ? { id: m.id, title: m.title, contact: m.contact, index: m.index, totalSteps: m.steps.length, objective: step?.text, type: step?.type, target: objectiveTarget(), progress: m.state?.progress, elapsed: m.state?.elapsed, briefingPending: !!m.state?.briefing, passenger: !!m.state?.passenger, remainingSteps: m.steps.slice(m.index).map(s => ({ type: s.type, text: s.text, creation: s.creation, action: s.action, item: s.item })) } : null,
+            cityOperatingRules: { streetCell: CELL, roadWidth: ROAD, districtSize: DISTRICT, timeScale: '180 real seconds per city hour', currentTime: Math.round(S.time * 100) / 100, day: S.citySim.days, activePopulation: { pedestrians: pedestrians.length, traffic: traffic.length, police: police.length }, emergencies: S.incidents.map(e => ({ id: e.id, kind: e.kind, name: e.name, remaining: Math.round(e.remaining) })), responders: S.dispatch.map(e => ({ incident: e.incident, state: e.state })), creationBudget: Math.max(0, 160 - S.creations.length), instruction: 'Use actual actors, entrances, inventory, power links and city metrics. Visuals never invent engine mechanics. Only completed actions become facts.' } };
+      }
+      function neutralStarterCreations() {
+         const names = { harbor_workshop: ['Public repair bench', 'Lends tools and repairs nearby vehicles.'], harbor_grid: ['Neighborhood electrical relay', 'Supplies the aid station and public communications terminal.'], harbor_clinic: ['Neighborhood aid station', 'Stores medicine and treats residents when its supply is working.'], harbor_radio: ['Public communications terminal', 'A public terminal carrying neighborhood notices.'], harbor_cafe: ['Corner cafe', 'Meals and first aid for residents and passing drivers.'], harbor_noticeboard: ['Community noticeboard', 'Local maintenance requests and public notices.'], harbor_freight: ['Freight supply counter', 'Supplies sealed medicine crates for the neighborhood aid station.'] };
+         const ids = Object.fromEntries(Object.keys(names).map(id => [id, id.replace('harbor_', 'civic_')]));
+         return baseTownCreations().map(raw => {
+            const c = JSON.parse(JSON.stringify(raw)); c.id = ids[raw.id]; c.name = names[raw.id][0]; c.purpose = names[raw.id][1]; c.links = (c.links || []).map(id => ids[id] || id);
+            if (raw.id === 'harbor_grid') { c.state = 'working'; c.actions[0].requiresState = 'broken'; c.actions[0].gives = ['Electrical inspection report']; c.actions[0].text = 'The supply is working again.'; }
+            if (raw.id === 'harbor_clinic') c.state = 'stocked';
+            if (raw.id === 'harbor_radio') c.actions = [{ id: 'notices', label: 'Read public notices', verb: 'inspect', once: false, cooldown: 20, text: 'The terminal is online. The city’s current needs are listed in City.' }];
+            for (const a of c.actions || []) { a.changes = (a.changes || []).map(e => ({ ...e, id: ids[e.id] || e.id })); if (raw.id === 'harbor_workshop') a.text = 'Tools are available for neighborhood work.'; if (raw.id === 'harbor_clinic' && a.id === 'stock') a.text = 'The aid station logged the new medicine supply.'; }
+            return c;
+         });
+      }
+      function startPlayableAIWorld() {
+         if (S.generated) return;
+         S.city = 'Blocktown';
+         const district = proceduralDistrict(S.player.x, S.player.y); S.districts[districtKey(S.player.x, S.player.y)] = district;
+         applyWorld({ creations: neutralStarterCreations(), news: 'The city is open. Your own story is being written.' }, S.player);
+         S.generated = true; S.bible = ''; S.cast = []; S.threads = []; S.chapter = 0; S.lastDirector = 'pending';
+         makeVehicle(S.player.x + 100, S.player.y, 'car', '', 'Public loan car').owned = true;
+         closePanel(); toast('Explore the city while the AI chooses your story. It will keep trying if the connection fails.'); saveGame();
+      }
+      function clearDirectorRetry() {
+         S.directorRetry = { pending: false, attempts: 0, nextAt: 0, mode: 'chapter', lastError: '', status: 0 }; S.aiCooldown = 0; apiError = '';
+      }
+      function queueDirectorRetry(error, mode = 'chapter') {
+         const retry = S.directorRetry, attempt = retry.attempts + 1, status = finite(error.status);
+         const base = status === 429 ? 60 : status === 400 || status === 401 || status === 403 ? 45 : 12;
+         const backoff = Math.min(300, base * Math.pow(2, Math.min(5, attempt - 1)));
+         const delay = Math.max(backoff * (.9 + Math.random() * .2), finite(error.retryAfter));
+         const message = txt(error.message || error, 600).split(key || '\u0000').join('[redacted]');
+         S.directorRetry = { pending: true, attempts: attempt, nextAt: Math.max(Date.now() + delay * 1000, S.aiCooldown || 0), mode: mode === 'chapter' ? 'chapter' : 'world', lastError: message, status };
+         apiError = message; log('Director connection', message); saveGame();
+      }
+      function directorHeartbeat() {
+         if (!playing || paused || document.hidden || busy || !S?.generated) return;
+         if (S.directorMode === 'ai') {
+            if (!key) return;
+            const retry = S.directorRetry;
+            if (retry.pending) {
+               if (Date.now() >= Math.max(retry.nextAt, S.aiCooldown || 0)) direct(S.mission || S.freeRoam ? 'world' : 'chapter');
+               return;
+            }
+            if (!S.mission && !S.freeRoam && directClock > 3) direct('chapter');
+            else if (S.mission && S.aiPolicy === 'lively' && directClock > 360) direct('world');
+         } else if (!S.mission && !S.freeRoam && directClock > 3) direct('chapter');
+      }
+      function requestNextChapter() {
+         if (!playing || S.mission || S.freeRoam || busy) return;
+         if (S.directorMode === 'ai' && (!key || S.directorRetry.pending && Date.now() < Math.max(S.directorRetry.nextAt, S.aiCooldown || 0))) return;
+         direct('chapter');
+      }
+      function retryDirectorNow() {
+         if (busy || S.directorMode !== 'ai') return;
+         if (!key) { settings(); return; }
+         if (Date.now() < S.aiCooldown) { toast('Gemini asked us to wait ' + Math.ceil((S.aiCooldown - Date.now()) / 1000) + 's. The city remains playable.'); return; }
+         S.directorRetry.nextAt = 0; direct(S.mission || S.freeRoam ? 'world' : 'chapter');
+      }
+      function commitSaga(j, origin) {
+         const saga = S.saga;
+         if (!saga.established) {
+            if (j.city) S.city = txt(j.city, 45);
+            const authored = j.saga || {};
+            saga.title = txt(authored.title || j.mission.title, 100); saga.premise = txt(authored.premise || j.summary || j.mission.brief, 3000); saga.playerRole = txt(authored.playerRole, 300); saga.tone = txt(authored.tone, 120); saga.conflict = txt(authored.conflict, 700); saga.themes = Array.isArray(authored.themes) ? authored.themes.slice(0, 6).map(t => txt(t, 100)) : [];
+            saga.established = true; saga.origin = S.directorMode === 'ai' ? 'ai' : 'local';
+         }
+         S.bible = txt(j.summary || S.bible, 7000);
+         if (Array.isArray(j.cast)) { const cast = new Map(S.cast.map(c => [c.name, c])); for (const c of j.cast.slice(0, 12)) if (c?.name && S.people[c.name]?.status !== 'dead') cast.set(txt(c.name, 60), { name: txt(c.name, 60), role: txt(c.role, 150), motive: txt(c.motive, 250) }); S.cast = [...cast.values()].slice(-24); }
+         if (Array.isArray(j.threads)) S.threads = j.threads.slice(0, 8).map(t => txt(t, 350));
+         S.chapter++; if (j.nemesis?.name) setNemesis(j.nemesis.name, j.nemesis.why, j.nemesis.taunt);
+         compileMission(j.mission, origin); S.mission.directorSource = S.directorMode; beat('Chapter ' + S.chapter + ' opened: ' + S.mission.title + '.', 'chapter');
+         S.generated = true; log('Briefing', S.mission.contact + ': ' + S.mission.brief);
+      }
+      function directorStatusUI() {
+         if (!S?.generated || S.directorMode !== 'ai') return;
+         const retry = S.directorRetry, pending = !S.saga.established;
+         if (busy) $('director').textContent = retry.pending ? 'AI · Reconnecting to your existing city…' : pending ? 'AI · Choosing your original story…' : 'AI · Planning from the city’s current state…';
+         else if (!key) $('director').textContent = 'AI key needed · Your saved story and city are preserved.';
+         else if (retry.pending) $('director').textContent = 'AI reconnecting · attempt ' + retry.attempts + ' · next try in ' + Math.max(0, Math.ceil((Math.max(retry.nextAt, S.aiCooldown || 0) - Date.now()) / 1000)) + 's. Keep exploring.';
+         $('retry').hidden = !retry.pending && !!key;
+         if (!S.mission && !S.freeRoam) { $('missionTitle').textContent = pending ? 'Your story is taking shape.' : 'The city keeps moving.'; $('objective').textContent = pending ? 'Explore, drive, meet residents and use city services. The AI will introduce your own story when it connects.' : 'Your story is saved. Explore the city while the director prepares the next chapter.'; $('chapterLabel').textContent = pending ? 'NEW SAGA · CITY IS PLAYABLE' : 'BETWEEN CHAPTERS'; $('objectiveMeta').textContent = busy ? 'AI is writing · the city stays open' : !key ? 'Add your key in AI settings to reconnect' : retry.pending ? 'Automatic retry in ' + Math.max(0, Math.ceil((Math.max(retry.nextAt, S.aiCooldown || 0) - Date.now()) / 1000)) + 's' : ''; }
+      }
+
+      function credentialRemembered() { try { return !!localStorage.getItem('afterlight-key'); } catch { return false; } }
+      const SAGA_GUIDE = `SAGA OWNERSHIP AND CONTINUITY:
+Read saga.phase first. invent_new_saga means YOU must choose an original premise, city identity, cast, faction motives, player role and opening for THIS saga.id/seed. The neutral starter services and procedural zoning are infrastructure, not a scripted plot. They do not imply an eviction conspiracy, stolen manifest, medicine delivery, radio plot or electrical-repair opening. Never default to Mara Vale, Port Meridian or a stock harbour story unless those are already canonical in an existing save. Use the supplied random inspiration as a creative spark, not a template. Create your own names and a surprising situation that can actually be played with the available engine. Start with an engaging human dilemma or opportunity, not another anonymous errand. Explain who needs something, why the player matters, what the competing interests are, and a concrete discovery, choice or reversal. Vary places, relationships, mission verbs and stakes across new saga IDs. Quiet, legal and opportunistic stories belong in a GTA-like city alongside crime.
+For a first chapter return saga:{title,premise,playerRole,tone,themes:[...],conflict}. These become the saved identity of the story. City can be chosen now, but existing roads, properties, residents, completed interactions and equipment already exist and must remain true. Design around current cityOperatingRules, creation states/links, capabilities, real cash/ammo/items, service doors and exact object IDs. Respect creationBudget; reuse current services rather than building gratuitous props.
+continue_existing_saga means preserve the same city, premise, player role, cast identities, established facts, consequences and unresolved threads. Advance that story from lastOutcome. No new introduction, replacement universe or replay of chapter one. A connection outage is not a story event. Never claim people vanished or died because the API was offline. While disconnected the player may have moved, bought property, repaired a machine or changed inventory: current telemetry is authoritative. In world mode, never create/replace a mission or rewrite the saga. In chapter mode, use the canonical premise and pay off existing threads before adding unrelated mysteries.
+The saved premise describes the saga’s origin, not a problem to repeat forever. Resolved threads stay resolved; after a payoff, open a related new arc in the same established world. When the recent chapter was a routine service or delivery, change the next chapter’s play pattern: introduce a negotiation with distinct branches, a contested rescue, a tactical driving situation, an investigation with a working device, or an opportunity with a real cost. Create useful new objects when the story needs them, and avoid gratuitous construction. The player may roam freely. Never invent player choices or actions. Future acts are plans until engine telemetry records completion. Add summary facts only after they happened. Preserve the meaning of actual player choices, and offer physical alternatives through branching steps when the story calls for them.`;
 
       S = newState(); cam = { x: 180, y: 160, z: .85 }; requestAnimationFrame(frame); storageInit();
    </script>
