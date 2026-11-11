@@ -1,4 +1,4 @@
-# Blocktown 2.1 — Living City
+# Blocktown 2.2 — Living City
 
 Blocktown is a top-down, AI-directed town with driving, police, recurring residents, working equipment, branching missions and a continuing story. The release is a single self-contained `index.html`; it needs no build step or production JavaScript dependencies.
 
@@ -11,6 +11,20 @@ python3 -m http.server 8000
 ```
 
 Publish `blocktown/index.html` over the previous game file. Keep the existing `icon.png` for browser and share branding. Start **Play local story** to play without an API key. **New story** uses the Gemini model and key entered on the title screen. Existing version 1 saves migrate when continued.
+
+## Mobile controls and creative construction in 2.2
+
+The mobile mission starts as a slim tab on the left. Tap it to slide the full objective and AI status into view; tap again to close it. New objectives light the tab without covering the street. The minimap sits just above the joystick. The top HUD is smaller, service meters move into City, and City, Map, Thread and Journal are available through the single menu button. The desktop HUD retains its existing arrangement.
+
+Car touch controls follow screen direction: drag south to drive south, regardless of the car’s previous heading. The car steers toward the drag, the stick strength controls acceleration, and dragging behind the car brakes and reverses. A gold arrow shows the car’s heading. Release to coast and hold BRAKE to stop. Keyboard pedal and steering controls are retained.
+
+Each chapter receives a creative brief based on the saved saga, recent mission verbs and previous inventions, including sites retired from the map. The director gets underused play patterns and wider inspirations such as culture, craft, relationships and businesses. These are suggestions within the established story. They use the same chapter request; no extra brainstorming API calls are made.
+
+The creation engine now supports linked state conditions: an action’s `requiresObjects:[{id,state}]` checks the actual state of another device. This allows calibration rigs, locks, evidence processors and linked mechanisms with prerequisites beyond electrical power. Every mission branch must satisfy those conditions, and timed work rechecks them before consuming supplies. Referenced devices are protected during cleanup and included in the director’s snapshot.
+
+Parts can specify `whenState`, making an object visibly change as it opens, is repaired or becomes stocked. The same saved state controls its actions and its drawing. New inventions and their controls are recorded in mission history so the director can reuse them and avoid repeating the same device.
+
+Power runs lights, traffic signals and connected equipment; supplies affect clinic prices and stocked services. They provide optional causes and consequences when a story needs them. Stable city services leave room for other kinds of stories.
 
 ## Story identity and automatic recovery in 2.1
 
@@ -57,7 +71,7 @@ The AI receives actual ammunition, cash, equipment costs, work durations, suppli
 | J / T / M | Journal / story thread / map |
 | Escape | Pause / resume |
 
-Touch controls include a joystick, ENTER/EXIT, USE, FIRE/BRAKE, SPRINT, RELOAD and flight controls. Mission details collapse on small screens. Menus pause the simulation; mission conversations hold their objective timer.
+Touch controls include a screen-relative joystick, ENTER/EXIT, USE, FIRE/BRAKE, SPRINT, RELOAD and flight controls. The left JOB tab opens mission details; the menu button opens secondary screens. Menus pause the simulation; mission conversations hold their objective timer.
 
 ## AI architecture and request budget
 
@@ -106,7 +120,7 @@ This is an example of a new working object; it is data interpreted by the engine
 
 A mission first collects `Water sample`, then uses `{ "type":"use", "creation":"water_analyzer", "action":"analyze" }`, then delivers `Signed water report`. The validator rejects the plan if the sample cannot be obtained on every branch.
 
-Parts use local coordinates from -50 to 50 around the object center. Geometry is clipped to the same bounds used for collision. `links` connects equipment to existing power sources; cycles are rejected. `requires` checks tools without removing them, `consume` removes input items, and `gives` produces output. `once:false` plus a cooldown permits repeatable services.
+Parts use local coordinates from -50 to 50 around the object center. Geometry is clipped to the same bounds used for collision. `links` connects equipment to existing power sources; cycles are rejected. `requiresObjects:[{"id":"lens_jig","state":"working"}]` gates an action on another device’s real state. A part with `whenState:"open"` appears only when its object is open. `requires` checks tools without removing them, `consume` removes input items, and `gives` produces output. `once:false` plus a cooldown permits repeatable services.
 
 The AI can invent new designs and combinations of these capabilities. It cannot create an entirely new physics engine merely by naming a vehicle or drawing a picture. No generated JavaScript is executed.
 
@@ -119,7 +133,7 @@ All runtime code is inside `index.html`:
 | `newState`, `ensureLivingState`, `validSave` | State, version migration and import validation |
 | `saveGame`, `storageInit` | Ordered persistence in IndexedDB, with localStorage fallback |
 | `direct`, `livingAskGemini`, `directorSchema` | Requests, role-specific prompts, structured responses and fallback |
-| `contextSnapshot`, `livingSnapshot` | Actual world knowledge sent to the director |
+| `contextSnapshot`, `livingSnapshot`, `inventionBrief` | Actual world knowledge, objective dependencies and creative direction sent to the director |
 | `validateChapter`, `validateLivingMission` | Branch, inventory, power, state and cost validation |
 | `applyWorld`, `buildCreations` | Atomic construction and safe physical placement |
 | `performCreationAction`, `tickWork` | Working controls, costs, inputs, outputs and interruption |
@@ -142,6 +156,6 @@ npm test
 
 To use an already installed Chromium binary, set `BLOCKTOWN_BROWSER` to its executable path when running the tests.
 
-The suite covers desktop and touch layouts, keyboard interaction, mission completion and reward idempotency, creation placement across multiple seeds, generated equipment through the API/UI boundary, power and inventory dependencies, interrupted work, failure recovery, persistent residents, rate-limit fallback, save migration, traffic signals, rooftop access, fire response and longer local story/simulation runs.
+The suite covers mobile drawers and menus across seven viewports, actual touch driving and cancellation, cardinal and reverse steering, analog acceleration, linked-state branch validation, state-dependent artwork, invention memory, desktop and touch layouts, keyboard interaction, mission completion and reward idempotency, creation placement across multiple seeds, generated equipment through the API/UI boundary, power and inventory dependencies, interrupted work, failure recovery, persistent residents, rate-limit fallback, save migration, traffic signals, rooftop access, fire response and longer local story/simulation runs.
 
 Live Gemini checks verified distinct fresh stories and a saved saga continuing into chapter two, including a newly authored clock mechanism. The supplied test credential is not embedded in the game or exported saves. Automated failure and retry scenarios use intercepted responses for reproducible checks.

@@ -45,6 +45,23 @@ for (const [width, height] of [[320,568], [360,640], [390,844], [768,1024], [844
     assert(!intersects(mission, stick), 'mission does not cover joystick');
     assert(controls.x >= 0 && controls.x + controls.width <= width && controls.y >= 0 && controls.y + controls.height <= height);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.equal(mission, null, 'mission starts tucked away');
+    assert(await page.locator('#mission').evaluate(el => el.inert), 'closed drawer cannot capture taps or keyboard focus');
+    assert.equal(await page.locator('#cityBtn').isVisible(), false);
+    assert.equal(await page.locator('#mapBtn').isVisible(), false);
+    const map=await rect('#minimapBox');
+    assert(!intersects(map,stick), 'map clears the joystick');
+    assert(stick.y-(map.y+map.height)>=4 && stick.y-(map.y+map.height)<=24, 'map sits just above the joystick');
+    await page.click('#missionToggle');
+    await page.waitForFunction(()=>$('mission').getBoundingClientRect().x>=43);
+    const expanded=await rect('#mission');
+    assert(expanded && expanded.x>=0 && expanded.x+expanded.width<=width, 'mission slides fully onto the screen');
+    assert(!intersects(expanded,stick) && !intersects(expanded,controls), 'expanded story clears thumb controls');
+    assert.equal(await page.evaluate(()=>paused),false, 'reading the mission leaves the city playable');
+    await page.click('#missionToggle');
+    await page.locator('#mission').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#mission').isVisible(),false);
+
     await page.evaluate(() => briefing());
     const radio = await rect('#radio');
     assert(!intersects(radio, controls), 'dialogue does not cover touch controls');
@@ -293,7 +310,7 @@ test('new city state survives save/resume and version one sessions migrate',asyn
     playing=false;cancelDirector();S.mission=null;radioClear();S.freeRoam=true;creation('harbor_grid').state='working';S.citySim.trust=73;
     await saveGame();const saved=JSON.parse(JSON.stringify(savedGame));const v2=validSave(saved);saved.version=1;delete saved.creations;delete saved.citySim;delete saved.facts;
     const old=validSave(saved);ensureLivingState(saved);return{v2,old,version:saved.version,release:saved.release,trust:savedGame.citySim.trust,grid:savedGame.creations.find(c=>c.id==='harbor_grid').state};
-  });assert(result.v2);assert(result.old);assert.equal(result.version,2);assert.equal(result.release,'2.1.0');assert.equal(result.trust,73);assert.equal(result.grid,'working');
+  });assert(result.v2);assert(result.old);assert.equal(result.version,2);assert.equal(result.release,'2.2.0');assert.equal(result.trust,73);assert.equal(result.grid,'working');
 });
 
 test('failed infrastructure work opens a different backup solution without blocking later chapters',async t=>{
@@ -504,4 +521,152 @@ test('a delayed response from an abandoned game cannot replace a new saga or que
   release();await page.waitForTimeout(100);
   const result=await page.evaluate(()=>({id:S.saga.id,city:S.city,title:S.mission.title,retry:S.directorRetry.pending,source:S.lastDirector}));
   assert.notEqual(result.id,oldID);assert.equal(result.city,'New Season City');assert.equal(result.title,'New Season Opening');assert(!result.retry);assert.equal(result.source,'ai');assert.equal(requests,2);
+});
+
+test('desktop keeps the full HUD and the mobile menu exposes every secondary screen',async t=>{
+  const context=await browser.newContext({viewport:{width:1280,height:800},hasTouch:false});t.after(()=>context.close());
+  const desktop=await context.newPage();await desktop.goto(base);await desktop.click('#offlineBtn');await desktop.click('#dialogueDone');
+  assert(await desktop.locator('#mission').isVisible());assert(!(await desktop.locator('#missionToggle').isVisible()));
+  assert(await desktop.locator('#cityBtn').isVisible());assert(await desktop.locator('#mapBtn').isVisible());
+  assert.equal(await desktop.locator('#mission').evaluate(el=>el.inert),false);
+  assert.equal(await desktop.locator('#touch').isVisible(),false);
+  const page=await game(t);
+  for(const [id,title] of [['menuCity','A city with a life.'],['menuMap','City map'],['menuThread','The thread'],['menuJournal','The story so far']]){
+    await page.click('#pauseBtn');assert.equal(await page.evaluate(()=>paused),true);
+    await page.click('#'+id);assert(await page.locator('#panel').isVisible());
+    if(id!=='menuThread')assert((await page.locator('#panel').textContent()).includes(title));
+    await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>paused),false);
+  }
+});
+
+test('mobile car driving follows screen direction at all four headings and supports reverse and analog speed',async t=>{
+  const page=await game(t);await sandbox(page);
+  const result=await page.evaluate(()=>{
+    spawnClock=-10000;const drives=[];
+    const drive=(angle,strength=1,backwards=false)=>{
+      S.vehicles=[];traffic=[];pedestrians=[];police=[];S.player.hp=100;S.player.invincible=100;
+      const v=makeVehicle(0,0);S.player.vehicle=v.id;v.a=angle;v.speed=0;const start={x:v.x,y:v.y};Object.assign(S.player,start);
+      joy={x:Math.cos(angle)*strength*(backwards?-1:1),y:Math.sin(angle)*strength*(backwards?-1:1)};
+      for(let i=0;i<60;i++)update(1/60);
+      return{distance:(v.x-start.x)*joy.x/strength+(v.y-start.y)*joy.y/strength,lateral:-(v.x-start.x)*Math.sin(angle)+(v.y-start.y)*Math.cos(angle),speed:v.speed,angle:v.a};
+    };
+    for(const a of [0,Math.PI/2,Math.PI,-Math.PI/2])drives.push(drive(a));
+    const reverse=drive(Math.PI/2,1,true),slow=drive(0,.35),full=drive(0);
+    keys={KeyW:true};joy={x:0,y:0};const keyboard=touchDriveInput(vehicle(S.player.vehicle));
+    return{drives,reverse,slow,full,keyboard};
+  });
+  for(const d of result.drives){assert(d.distance>75);assert(Math.abs(d.lateral)<.01);assert(d.speed>150);}
+  assert(result.reverse.distance>40);assert(result.reverse.speed<0);assert(Math.abs(result.reverse.angle-Math.PI/2)<.01);
+  assert(Math.abs(result.slow.distance/result.full.distance-.35)<.01);
+});
+
+test('a real touch drag steers a south-facing car south, cancellation releases it, and BRAKE stops acceleration',async t=>{
+  const page=await game(t);await sandbox(page);
+  await page.evaluate(()=>{const v=makeVehicle(0,0);v.a=Math.PI/2;S.player.vehicle=v.id;S.player.invincible=100;spawnClock=-10000;playing=true;directClock=-10000;updateUI();});
+  const r=await page.locator('#stick').boundingBox(),x=r.x+r.width/2,y=r.y+r.height/2;
+  const cdp=await page.context().newCDPSession(page);t.after(()=>cdp.detach().catch(()=>{}));
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+42,id:1}]});
+  await page.waitForFunction(()=>vehicle(S.player.vehicle).speed>50);
+  assert((await page.evaluate(()=>S.player.y))>0);assert(await page.locator('#stickHeading').isVisible());
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+  assert.deepEqual(await page.evaluate(()=>joy),{x:0,y:0});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y:y+42,id:1}]});
+  const brake=await page.locator('#touchFire').boundingBox(),bx=brake.x+brake.width/2,by=brake.y+brake.height/2;
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y:y+42,id:1},{x:bx,y:by,id:2}]});
+  await page.waitForFunction(()=>keys.Space);
+  const speed=await page.evaluate(()=>Math.abs(vehicle(S.player.vehicle).speed));
+  await page.waitForTimeout(350);
+  assert((await page.evaluate(()=>Math.abs(vehicle(S.player.vehicle).speed)))<speed*.35);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.deepEqual(await page.evaluate(()=>joy),{x:0,y:0});assert.equal(await page.evaluate(()=>!!keys.Space),false);
+});
+
+test('screen-relative steering turns toward the intended direction while keyboard steering stays relative to the car',async t=>{
+  const page=await game(t);await sandbox(page);
+  const result=await page.evaluate(()=>{
+    const run=(a,stick,keyboard)=>{S.vehicles=[];traffic=[];const v=makeVehicle(0,0);v.a=a;v.speed=60;S.player.vehicle=v.id;Object.assign(S.player,{x:0,y:0});joy=stick;keys=keyboard;spawnClock=-10000;for(let i=0;i<25;i++)update(1/60);return{angle:v.a,x:v.x,y:v.y};};
+    return{rightToDown:run(0,{x:0,y:1},{}),downToRight:run(Math.PI/2,{x:1,y:0},{}),keyboard:run(Math.PI/2,{x:0,y:0},{KeyW:true})};
+  });assert(result.rightToDown.angle>0);assert(result.downToRight.angle<Math.PI/2);assert(result.rightToDown.y>0);assert(result.downToRight.x>0);assert(Math.abs(result.keyboard.angle-Math.PI/2)<.01);assert(result.keyboard.y>0);
+});
+
+test('new linked object conditions are enforced on every branch and at runtime, and survive save validation',async t=>{
+  const page=await game(t);await sandbox(page);
+  const result=await page.evaluate(()=>{
+    const creations=[{id:'aligner',name:'Lens aligner',state:'offline',parts:[],actions:[{id:'calibrate',label:'Align the lens',verb:'operate',state:'working'}]},{id:'comparator',name:'Film comparator',state:'locked',parts:[{shape:'rect',w:90,h:80,fill:'#aa3322',whenState:'locked'},{shape:'circle',r:30,fill:'#33aa55',whenState:'open'}],actions:[{id:'expose',label:'Compare the two negatives',verb:'operate',requiresObjects:[{id:'aligner',state:'working'}],consume:['Twin negatives'],gives:['Verified discrepancy'],requiresState:'locked',state:'open'}]}];
+    const steps=[{type:'collect',item:'Twin negatives'},{type:'use',creation:'aligner',action:'calibrate'},{type:'use',creation:'comparator',action:'expose'}];
+    validateChapter({creations,mission:{steps}});
+    let wrongOrder=false,badBranch=false,unknown=false;
+    try{validateChapter({creations,mission:{steps:[steps[0],steps[2]]}})}catch{wrongOrder=true}
+    try{validateChapter({creations,mission:{steps:[steps[0],{type:'choice',choices:[{label:'Align first',next:2},{label:'Skip alignment',next:3}]},steps[1],steps[2]]}})}catch{badBranch=true}
+    try{validateWorld({creations:[{id:'bad',actions:[{id:'go',requiresObjects:[{id:'missing',state:'open'}]}]}]})}catch{unknown=true}
+    applyWorld({creations},S.player);S.inventory=['Twin negatives'];const aligner=creation('aligner'),comparator=creation('comparator');
+    const blocked=performCreationAction(comparator,comparator.actions[0],true)===false;
+    performCreationAction(aligner,aligner.actions[0],true);const performed=performCreationAction(comparator,comparator.actions[0],true);
+    const data=JSON.parse(JSON.stringify(S)),valid=validSave(data);data.creations[1].actions[0].requiresObjects[0].id='missing';const invalid=validSave(data);
+    return{wrongOrder,badBranch,unknown,blocked,performed,valid,invalid,state:comparator.state,items:S.inventory,condition:contextSnapshot('chapter').creations.find(c=>c.id==='comparator').actions[0].requiresObjects};
+  });assert(result.wrongOrder&&result.badBranch&&result.unknown&&result.blocked&&result.performed&&result.valid);assert(!result.invalid);assert.equal(result.state,'open');assert.deepEqual(result.items,['Verified discrepancy']);assert.equal(result.condition[0].id,'aligner');
+});
+
+test('AI-drawn object parts visibly change with their actual state and persist in saves',async t=>{
+  const page=await game(t);await sandbox(page);
+  const result=await page.evaluate(()=>{
+    const parts=[normalizePart({shape:'rect',w:100,h:100,fill:'#ee4422',whenState:'locked'}),normalizePart({shape:'rect',w:100,h:100,fill:'#22cc88',whenState:'open'})];
+    ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,200,200);
+    paintParts(parts,80,80,60,60,true,0,'locked');const locked=[...ctx.getImageData(80,80,1,1).data];
+    paintParts(parts,80,80,60,60,true,0,'open');const open=[...ctx.getImageData(80,80,1,1).data];ctx.restore();
+    applyWorld({creations:[{id:'case',name:'Glass display',parts,state:'open',actions:[]}]},S.player);
+    const exported=JSON.parse(JSON.stringify(S));const preserved=exported.creations[0].parts[1].whenState,valid=validSave(exported);exported.creations[0].parts[1].whenState='imaginary';const bad=validSave(exported);
+    return{locked,open,preserved,valid,bad};
+  });assert.deepEqual(result.locked,[238,68,34,255]);assert.deepEqual(result.open,[34,204,136,255]);assert.equal(result.preserved,'open');assert(result.valid);assert(!result.bad);
+});
+
+test('creative direction remembers invented devices and repeated verbs without extra requests or resetting the saga',async t=>{
+  const page=await game(t);const result=await page.evaluate(()=>{
+    playing=false;S.history=Array.from({length:4},(_,i)=>({title:'Delivery '+i,verbs:['collect','deliver','interact'],inventions:[{id:'retired_'+i,name:'Custom casting mold '+i,purpose:'A craft object for a resident.',controls:['Cast the keepsake']}]}));
+    const requests=S.requests,id=S.saga.id,a=contextSnapshot('chapter'),b=contextSnapshot('chapter');
+    S.chapter++;const next=contextSnapshot('chapter');
+    return{brief:a.creativeBrief,stable:JSON.stringify(a.creativeBrief)===JSON.stringify(b.creativeBrief),next:next.creativeBrief.chapter,chapter:a.creativeBrief.chapter,requests:S.requests-requests,same:S.saga.id===id,guide:directorInstruction('chapter'),schema:directorSchema('chapter').properties.creations.items.properties};
+  });assert(result.stable&&result.same);assert.equal(result.requests,0);assert.equal(result.next,result.chapter+1);assert(result.brief.repeatedPatterns.some(p=>p.verb==='deliver'&&p.count===4));assert(result.brief.underusedPlayPatterns.every(v=>!['collect','deliver','interact'].includes(v))); assert(result.brief.recentInventions.some(c=>c.id==='retired_0'));assert.match(result.guide,/requiresObjects/);assert.match(result.guide,/whenState/);assert(result.schema.parts.items.properties.whenState);assert(result.schema.actions.items.properties.requiresObjects);
+});
+
+test('an AI-authored optical device uses a second machine and changes its real state through the player UI',async t=>{
+  const page=await game(t,{start:false});let requests=0,brief;
+  await page.route('https://generativelanguage.googleapis.com/**',async route=>{
+    requests++;brief=JSON.parse(route.request().postDataJSON().contents[0].parts[0].text).creativeBrief;
+    return jsonAI(route,{...originalStory('False Exposure'),creations:[{id:'lens_jig',name:'Optical alignment jig',role:'machine',purpose:'Aligns the film comparator optics.',dx:400,dy:300,state:'offline',parts:[{shape:'rect',w:90,h:70},{shape:'circle',r:20}],actions:[{id:'align',label:'Align the optics',verb:'operate',state:'working'}]},{id:'film_desk',name:'Twin-negative comparator',role:'evidence',purpose:'Makes an altered photograph visible against its original.',dx:650,dy:300,state:'locked',parts:[{shape:'rect',w:95,h:80},{shape:'circle',r:25,fill:'#5ac9ab',whenState:'open'}],actions:[{id:'compare',label:'Expose the alteration',verb:'operate',requiresObjects:[{id:'lens_jig',state:'working'}],requiresState:'locked',state:'open',gives:['Verified photograph']}]}],mission:{title:'False Exposure',contact:'The photographer',brief:'Align the lens, then compare the negatives.',steps:[{type:'use',text:'Use the alignment jig to align the optics.',creation:'lens_jig',action:'align'},{type:'use',text:'Use the comparator to reveal the alteration.',creation:'film_desk',action:'compare'}]}});
+  });
+  await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.click('#dialogueDone');
+  for(const [id,label] of [['lens_jig','Align the optics'],['film_desk','Expose the alteration']]){
+    await page.evaluate(id=>{Object.assign(S.player,creation(id).access);S.player.invincible=100;},id);
+    await page.click('#touchAct');await page.getByRole('button',{name:label}).click();
+  }
+  const result=await page.evaluate(()=>({state:creation('film_desk').state,inventory:S.inventory,history:S.history.slice(-1)[0],valid:validSave(S)}));
+  assert.equal(requests,1);assert(brief.buildTools.linkedConditions);assert.equal(result.state,'open');assert(result.inventory.includes('Verified photograph'));assert.equal(result.history.inventions.length,2);assert(result.valid);
+});
+
+test('mission snapshots include distant interlocked machinery ahead of nearby objects and protect it during cleanup',async t=>{
+  const page=await game(t);await sandbox(page);
+  const result=await page.evaluate(()=>{
+    buildCreations([{id:'remote_rig',name:'Remote calibration rig',dx:600,dy:200,state:'working',actions:[{id:'setup',label:'Setup',verb:'operate'}]},{id:'comparison',name:'Comparator',dx:900,dy:200,actions:[{id:'compare',label:'Compare',verb:'operate',requiresObjects:[{id:'remote_rig',state:'working'}]}]}],S.player);
+    const rig=creation('remote_rig');rig.x=9000;rig.y=9000;rig.access={x:9000,y:9040};rig.actions[0].used=true;
+    compileMission({steps:[{type:'use',text:'Compare',creation:'comparison',action:'compare'}]},S.player);
+    const base=JSON.parse(JSON.stringify(creation('comparison')));
+    for(let i=0;i<120;i++)S.creations.push({...base,id:'scenery_'+i,actions:[],x:2000+i*4,y:2000,created:i});
+    const snapshot=livingSnapshot();retireCompletedSites();
+    return{size:snapshot.creations.length,ids:snapshot.creations.map(c=>c.id),retained:!!creation('remote_rig')};
+  });assert(result.size<=40);assert(result.ids.includes('remote_rig'));assert(result.ids.includes('comparison'));assert(result.retained);
+});
+
+test('repair preserves a new invention’s item identity and rejects choice buttons on an ordinary use step',async t=>{
+  const page=await game(t,{start:false});let repair,requests=0;
+  await page.route('https://generativelanguage.googleapis.com/**',async route=>{
+    requests++;const payload=JSON.parse(route.request().postDataJSON().contents[0].parts[0].text);if(payload.repairInstruction)repair=payload.repairInstruction;
+    const target={id:'seed_bed',name:'Seed propagation bed',role:'business',purpose:'Holds newly planted heirloom seeds.',dx:300,dy:300,state:'empty',parts:[{shape:'rect',w:90,h:70}],actions:[{id:'plant',label:'Plant the heirloom seeds',verb:'deliver',consume:['Heirloom seeds'],state:'stocked'}]};
+    const steps=requests===1?[{type:'use',text:'Plant the seeds',creation:'seed_bed',action:'plant'}]:[{type:'collect',text:'Collect heirloom seeds from the grower.',item:'Heirloom seeds',dx:250,dy:0,targetName:'Grower’s seed packet'},{type:'use',text:'Plant the actual seeds in the propagation bed.',creation:'seed_bed',action:'plant'}];
+    return jsonAI(route,{...originalStory('Heirloom'),creations:[target],mission:{title:'Heirloom',contact:'The grower',brief:'Plant the seeds.',steps}});
+  });await page.fill('#apiKey','test-key');await page.click('#newBtn');await page.click('#dialogueDone');
+  assert.equal(requests,2);assert.match(repair,/exact item/);assert.match(repair,/Never relabel a medicine crate/);
+  const result=await page.evaluate(()=>{let rejected=false;try{validateChapter({mission:{steps:[{type:'use',creation:'seed_bed',action:'plant',choices:[{label:'Pretend to plant',next:-1}]}]}})}catch(e){rejected=/Only a choice/.test(e.message)}return{rejected,item:creation('seed_bed').actions[0].consume,source:S.mission.steps[0].item};});
+  assert(result.rejected);assert.deepEqual(result.item,['Heirloom seeds']);assert.equal(result.source,'Heirloom seeds');
 });
