@@ -14,3 +14,5 @@ Pure HTML/CSS/JS, zero dependencies, works offline, touch + mouse, portrait-frie
 08 mirror one tap jumps two runners — one lives on the ceiling
 09 orbit you can only reverse direction; stars vs growing thorns
 10 inkline one rationed ink stroke per drop; ramp the ball to the star
+
+Sample Key: `AQ.Ab8RN6LdL9ViRkNI9-cUCJvmBC4aPBrl9HNddLEWNf_VhFNqOw`

@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket Arcade — Line 03 · Tiny Worlds</title>
+<style>
+:root{--night:#0b0e1a;--paper:#f2ede4;--amber:#ffb454;--ink:#14121c;--dim:#8b8fa3}
+*{box-sizing:border-box;margin:0}
+body{background:var(--night);color:var(--paper);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:100vh;
+ background-image:radial-gradient(circle at 80% -10%,rgba(255,180,84,.08),transparent 45%)}
+header{padding:44px 20px 26px;max-width:760px;margin:0 auto}
+.route{display:inline-block;border:1.5px solid var(--amber);color:var(--amber);border-radius:999px;padding:3px 12px;font-size:12px;letter-spacing:.18em}
+h1{font-size:clamp(30px,7vw,52px);letter-spacing:-.02em;margin:14px 0 8px;font-weight:800}
+h1 span{color:var(--amber)}
+.sub{color:var(--dim);font-size:14px;line-height:1.6;max-width:54ch}
+main{max-width:760px;margin:0 auto;padding:8px 16px 70px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+a.stub{position:relative;display:block;text-decoration:none;color:var(--ink);background:var(--paper);border-radius:10px;padding:16px 16px 14px 58px;
+ transition:transform .12s ease;overflow:hidden}
+a.stub:hover,a.stub:focus-visible{transform:translateY(-3px)}
+a.stub:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+a.stub::before{content:"";position:absolute;left:42px;top:6px;bottom:6px;border-left:2px dashed rgba(20,18,28,.28)}
+.code{position:absolute;left:0;top:0;bottom:0;width:42px;display:flex;align-items:center;justify-content:center;
+ writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;letter-spacing:.25em;color:var(--paper);font-weight:700}
+.stub h2{font-size:19px;letter-spacing:.02em}
+.stub p{font-size:12.5px;line-height:1.5;color:#4a4656;margin-top:5px}
+.stub .ctrl{margin-top:9px;font-size:11px;letter-spacing:.08em;color:#726d80;text-transform:uppercase}
+footer{max-width:760px;margin:0 auto;padding:0 20px 50px;color:var(--dim);font-size:12.5px;line-height:1.7}
+@media (prefers-reduced-motion:reduce){a.stub{transition:none}}
+</style></head><body>
+<header>
+ <span class="route">LINE 03 · TINY WORLDS · STOPS 21–30</span>
+ <h1>POCKET <span>ARCADE</span></h1>
+ <p class="sub">Ten whole worlds, each in one HTML file: zoos, kingdoms, ecosystems, dungeons, markets. One sitting, no saves — close the window and the world is gone. That's the deal, so make it count.</p>
+</header>
+<main>
+ <a class="stub" href="menagerie/index.html"><span class="code" style="background:#3f6212">MG-21</span>
+  <h2>Menagerie</h2><p>A zoo in one sitting: feed, clean, breed. Neglect an animal and it escapes — three escapes and the inspectors arrive.</p><div class="ctrl">tap to manage</div></a>
+ <a class="stub" href="vale/index.html"><span class="code" style="background:#166534">VL-22</span>
+  <h2>Vale</h2><p>A food web that runs without you: grass, grazers, hunters. You're only the weather. Keep the whole thing alive.</p><div class="ctrl">rain · bolt · spawn</div></a>
+ <a class="stub" href="kingdomlet/index.html"><span class="code" style="background:#92400e">KD-23</span>
+  <h2>Kingdomlet</h2><p>A full RTS on one screen: shuffle six villagers between food, wood and gold; raise troops; topple endless keeps.</p><div class="ctrl">tap cards &amp; troops</div></a>
+ <a class="stub" href="herdhopper/index.html"><span class="code" style="background:#9a3412">HH-24</span>
+  <h2>Herdhopper</h2><p>The stampede never stops, and no animal tolerates a rider for long. Leap back to back before you're bucked.</p><div class="ctrl">tap to leap</div></a>
+ <a class="stub" href="foundry/index.html"><span class="code" style="background:#a16207">FD-25</span>
+  <h2>Foundry</h2><p>Ore pours out whether you're ready or not. Lay belts, route each color to its furnace, fill escalating orders.</p><div class="ctrl">tap tiles to lay belts</div></a>
+ <a class="stub" href="floe/index.html"><span class="code" style="background:#0369a1">FL-26</span>
+  <h2>Floe</h2><p>Swipe to slide — no stopping on ice. Every level is generated and machine-proven solvable. They never run out.</p><div class="ctrl">swipe</div></a>
+ <a class="stub" href="bloom/index.html"><span class="code" style="background:#4d7c0f">BL-27</span>
+  <h2>Bloom</h2><p>A bonsai grows in real time, wherever it likes. You hold only the shears: manage sunlight, sap, and balance.</p><div class="ctrl">tap branches to prune</div></a>
+ <a class="stub" href="pheromone/index.html"><span class="code" style="background:#0f766e">PH-28</span>
+  <h2>Pheromone</h2><p>You can't command a single ant — only paint scent trails they'll follow. Route sugar home, swarm the spiders.</p><div class="ctrl">draw trails</div></a>
+ <a class="stub" href="delve/index.html"><span class="code" style="background:#5b21b6">DV-29</span>
+  <h2>Delve</h2><p>A pocket roguelike: the dungeon only moves when you do. Bump to fight, loot, descend. It goes down forever.</p><div class="ctrl">swipe to step</div></a>
+ <a class="stub" href="spice/index.html"><span class="code" style="background:#b45309">SP-30</span>
+  <h2>Spice</h2><p>Prices drift, news moves markets, and the debt collector wants more than double every 20 days. Trade or die broke.</p><div class="ctrl">buy / sell</div></a>
+</main>
+<footer>Every world fits one hand and one commute. No saves by design — like an arcade, the run is the whole story. Lines 01–02 shipped earlier; the final line will bundle the complete 100-stop network.</footer>
+</body></html>
