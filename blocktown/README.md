@@ -1,4 +1,4 @@
-# Blocktown 2.2 — Living City
+# Blocktown 2.3 — A Town Run by AI
 
 Blocktown is a top-down, AI-directed town with driving, police, recurring residents, working equipment, branching missions and a continuing story. The release is a single self-contained `index.html`; it needs no build step or production JavaScript dependencies.
 
@@ -10,7 +10,27 @@ Open `index.html` in a browser, or serve this folder:
 python3 -m http.server 8000
 ```
 
-Publish `blocktown/index.html` over the previous game file. Keep the existing `icon.png` for browser and share branding. Start **Play local story** to play without an API key. **New story** uses the Gemini model and key entered on the title screen. Existing version 1 saves migrate when continued.
+Publish `blocktown/index.html` over the previous game file. Keep the existing `icon.png` for browser and share branding. Start **Play local story** to play without an API key. **New story** uses the Gemini key entered on the title screen; leave the model on `auto` for a free key. Existing version 1 saves migrate when continued.
+
+## What changed in 2.3
+
+**A crew of small AIs.** One big request used to write, draw and engineer everything. Now each job has its own small AI with a short brief:
+
+| AI | Job | When it runs |
+| --- | --- | --- |
+| Story | Writes one chapter: people, steps, twist, rules, choices, season arc | Once per chapter |
+| Maker | Draws the machines and vehicles the Story AI described in words | In the background, after the mission has started |
+| City | Deals about four street events, side hustles and temporary laws in one request | When the event deck runs low |
+| Voices | Speaks for residents and strangers (press F next to anyone) | When you talk to someone |
+| Fixer | Repairs a chapter the engine cannot run | Only after the engine's own repair is not enough |
+
+If the Fixer also fails, the engine swaps the parts that cannot run and plays the rest. Only the Story AI can hold up a chapter. If the Maker, City or Voices AI fails, the engine's sketches, event deck or stock lines are used.
+
+**Built for free keys.** On `auto`, each AI has its own ordered list of models from Google's free tier. A model that reports a quota error is rested until its window opens, and the job moves to the next one. When every model is resting, the town stays playable and the saga waits.
+
+**Things the game never had programmed.** The AI combines *effects* (`cash:200`, `lights:off:20`, `spawn:hostile:3:Name`, `size:2:30`, `mood:follow:20`…) and *rules* ("when this happens, do that": `{"on":"crash","do":["hurt:8"]}`). They work in steps, choices, machines and events. The engine clamps every value and ignores unknown effects. New step types: `chase`, `tail`, and `custom`, a challenge the AI defines.
+
+**Streets.** Buildings, trees, cars and AI-made machines have height and lean away from the camera. Near misses, drifts, wrecks and escapes chain into a combo that pays cash and raises your street rank. From two stars, police also hunt you by car. City events and side hustles run between jobs, with or without a key.
 
 ## Mobile controls and creative construction in 2.2
 
@@ -75,19 +95,19 @@ Touch controls include a screen-relative joystick, ENTER/EXIT, USE, FIRE/BRAKE, 
 
 ## AI architecture and request budget
 
-The director receives actual nearby actors, services, equipment states and connections, inventory, city needs, recent facts, outcomes, relationships and unresolved threads. It plans as a storyteller, an architect and a foreman inside one request.
+Each AI in the crew gets only what its job needs. The Story AI receives the saga, season arc, cast, recent outcomes, nearby working objects, your inventory and how you have been playing. The Maker receives a description, a size and a list of states. Every response uses a JSON schema.
 
-The response uses a JSON schema. The client then checks references, inventory along every branch, object states, power dependencies, affordability, forward-only mission edges, artwork bounds and safe placement. Invalid plans get at most one rewrite. Construction applies atomically; a rejected build cannot leave half its changes in the city.
+`tidyPlan` first repairs common slips without a request. The client then checks references, inventory along every branch, object states, power, affordability, forward-only mission edges, artwork bounds and safe placement. A plan that still fails gets one Fixer request, then `salvagePlan`. Construction applies atomically; a rejected build cannot leave half its changes in the city.
 
-**Economy**, the default, requests new chapters and automatic recovery attempts. Routine simulation, traffic, services, emergencies and local conversations run in the browser. **Lively**, available in AI settings, allows occasional world updates and generated conversations. Rate limits impose a cooldown rather than repeated immediate requests. Connection failures preserve the saga and keep retrying while the player explores the town.
+On `auto`, a normal chapter costs one Story request, plus one Maker request per three new designs. **Economy** deals City events at most every 7 minutes; **Lively** at most every 3.5 minutes. Requests pause while the game is paused or its tab is hidden.
 
-The default model is `gemini-3.5-flash-lite`. The title screen also suggests `gemini-3.8-flash`; AI settings can list the models available to a particular key. Model availability and quotas belong to the Google project. The game does not automatically switch to a more expensive model.
+`auto` only uses models listed with a free tier when 2.3 was written; the lists are in `CREW`. If billing is enabled for the key's project, Google charges for these requests. Typing one model name uses only that model, with one request per attempt; the City and Voices AIs then stay off in Economy mode. Google applies limits per project and per model, so a second key in the same project does not add quota.
 
-Provider references: [supported models](https://firebase.google.com/docs/ai-logic/models), [structured output](https://ai.google.dev/gemini-api/docs/structured-output), [quota and rate limits](https://ai.google.dev/gemini-api/docs/rate-limits).
+Provider references: [models](https://ai.google.dev/gemini-api/docs/models), [free tier](https://ai.google.dev/gemini-api/docs/pricing), [structured output](https://ai.google.dev/gemini-api/docs/structured-output), [quota and rate limits](https://ai.google.dev/gemini-api/docs/rate-limits).
 
 ## Creation format
 
-This is an example of a new working object; it is data interpreted by the engine:
+This is an example of a new working object; it is data interpreted by the engine. The Story AI normally sends `look` (one sentence) instead of `parts`, and the Maker AI supplies the parts:
 
 ```json
 {
@@ -132,7 +152,13 @@ All runtime code is inside `index.html`:
 | --- | --- |
 | `newState`, `ensureLivingState`, `validSave` | State, version migration and import validation |
 | `saveGame`, `storageInit` | Ordered persistence in IndexedDB, with localStorage fallback |
-| `direct`, `livingAskGemini`, `directorSchema` | Requests, role-specific prompts, structured responses and fallback |
+| `CREW`, `callCrew`, `crewJob` | The small AIs, their model order, quota resting and background jobs |
+| `direct`, `livingAskGemini`, `directorSchema` | Chapter requests, structured responses and retry |
+| `tidyPlan`, `salvagePlan`, `spiceUp` | Repairs and complications that cost no request |
+| `runFx`, `emit`, `normalizeRule` | Effects, triggers and AI-written rules |
+| `streetTick`, `startEvent`, `LOCAL_EVENTS` | Combos, street rank, city events and side hustles |
+| `runnerTick`, `cruiserTick`, `sceneTick` | Getaway cars, police cars, chase/tail/custom steps |
+| `paintBuildings`, `boxWalls` | Building height and perspective |
 | `contextSnapshot`, `livingSnapshot`, `inventionBrief` | Actual world knowledge, objective dependencies and creative direction sent to the director |
 | `validateChapter`, `validateLivingMission` | Branch, inventory, power, state and cost validation |
 | `applyWorld`, `buildCreations` | Atomic construction and safe physical placement |
@@ -158,4 +184,6 @@ To use an already installed Chromium binary, set `BLOCKTOWN_BROWSER` to its exec
 
 The suite covers mobile drawers and menus across seven viewports, actual touch driving and cancellation, cardinal and reverse steering, analog acceleration, linked-state branch validation, state-dependent artwork, invention memory, desktop and touch layouts, keyboard interaction, mission completion and reward idempotency, creation placement across multiple seeds, generated equipment through the API/UI boundary, power and inventory dependencies, interrupted work, failure recovery, persistent residents, rate-limit fallback, save migration, traffic signals, rooftop access, fire response and longer local story/simulation runs.
 
-Live Gemini checks verified distinct fresh stories and a saved saga continuing into chapter two, including a newly authored clock mechanism. The supplied test credential is not embedded in the game or exported saves. Automated failure and retry scenarios use intercepted responses for reproducible checks.
+The 2.3 tests cover model failover and resting, a rejected key, background drawing, chapter salvage, event decks, effect limits, rule limits, chase and tail, police cars, combos, strangers and older saves, all with intercepted responses. Version 2.3 has not been checked against the live Gemini service.
+
+Live Gemini checks of an earlier version verified distinct fresh stories and a saved saga continuing into chapter two, including a newly authored clock mechanism. The supplied test credential is not embedded in the game or exported saves. Automated failure and retry scenarios use intercepted responses for reproducible checks.
